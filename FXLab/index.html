@@ -14,6 +14,7 @@
   <nav class="tabs">
     <button data-tab="builtin" class="active">內建效果</button>
     <button data-tab="expr">表達式</button>
+    <button data-tab="cam">運鏡</button>
     <button data-tab="mine">我的外掛</button>
   </nav>
 
@@ -37,7 +38,17 @@
       <div id="exprList"></div>
     </div>
 
-    <!-- 分頁 3：我的外掛 -->
+    <!-- 分頁 3：運鏡（內容由 js/camtab.js 產生） -->
+    <div id="tab-cam" class="tab-page" hidden>
+      <div class="block">
+        <div class="hint">按套用會建立「FXLab · 運鏡控制」和「FXLab · 攝影機」。動到同一個屬性的運鏡會互相取代，不同屬性的會疊加，例如「推軌」加「手持晃動」。只有 3D 圖層會跟著攝影機動。</div>
+        <label class="toggle"><input type="checkbox" id="optMake3D" checked> 把選取的圖層設成 3D</label>
+        <button id="btnRemoveCam" class="ghost">移除 FX Lab 運鏡（刪除攝影機和控制 Null）</button>
+      </div>
+      <div id="camList"></div>
+    </div>
+
+    <!-- 分頁 4：我的外掛 -->
     <div id="tab-mine" class="tab-page" hidden>
       <div class="block">
         <div class="block-title">你裝的外掛 <span id="guideCount" class="count"></span></div>
@@ -76,6 +87,7 @@
   <div id="toast"></div>
   <script src="js/main.js"></script>
   <script src="js/exprtab.js"></script>
+  <script src="js/camtab.js"></script>
   <script src="js/plugins.js"></script>
   <script src="js/updater.js"></script>
 </body>

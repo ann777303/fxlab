@@ -45,6 +45,52 @@ var FXLab = (function () {
             { match: "ADBE Gaussian Blur 2", tag: "Soft Blur",
               fixed: { 3: 1 },               // 重複邊緣像素
               params: { blur: 1 } }
+        ],
+
+        /* ---- 1.3.0 新增 ----
+         * layer: "adjust" 一律建立調整圖層；"solid" 建立黑色純色（增加模式），不需要先選圖層
+         * params 的值可以是陣列（同時設定好幾個參數）
+         * expr: { 參數索引: 表達式 }，{{key}} 會換成面板傳來的數值
+         */
+        rain: { layer: "adjust", effects: [
+            { match: "CC Rainfall", tag: "Rain", params: { drops: 1, speed: 4, wind: 5 } }
+        ] },
+        snow: { layer: "adjust", effects: [
+            { match: "CC Snowfall", tag: "Snow", params: { flakes: 1, size: 2, speed: 5, wind: 7 } }
+        ] },
+        sweep: [
+            { match: "CC Light Sweep", tag: "Light Sweep", params: { dir: 2, width: 4, intensity: 5 },
+              expr: { 1: "p = {{period}};\nt = time % p;\n[linear(t, 0, p * 0.7, -thisLayer.width * 0.3, thisLayer.width * 1.3), thisLayer.height / 2]" } }
+        ],
+        lightning: { layer: "solid", effects: [
+            { match: "ADBE Lightning 2", tag: "Lightning",
+              expr: { 2: "[thisLayer.width / 2, 0]",
+                      3: "[thisLayer.width / 2 + Math.sin(time * 0.7) * {{sway}}, thisLayer.height]",
+                      4: "posterizeTime({{rate}});\ntime * 10" } }
+        ] },
+        ripple: [
+            { match: "ADBE Ripple", tag: "Ripple", params: { radius: 1, speed: 4, width: 5, height: 6 } }
+        ],
+        flag: [
+            { match: "ADBE Wave Warp", tag: "Flag Wave", fixed: { 1: 1 }, params: { height: 2, width: 3, speed: 5 } }
+        ],
+        kaleida: [
+            { match: "CC Kaleida", tag: "Kaleida", params: { size: 2 }, expr: { 4: "time * {{spin}}" } }
+        ],
+        bulge: [
+            { match: "ADBE Bulge", tag: "Bulge", params: { radius: [1, 2], height: 4 } }
+        ],
+        echo: [
+            { match: "ADBE Echo", tag: "Echo", params: { etime: 1, count: 2, intensity: 3, decay: 4 } }
+        ],
+        huerot: [
+            { match: "ADBE HUE SATURATION", tag: "Hue Rotate", params: { sat: 4 }, expr: { 3: "value + time * {{speed}}" } }
+        ],
+        tritone: [
+            { match: "ADBE Tritone", tag: "Tritone", params: { hi: 1, mid: 2, sh: 3, blend: 4 } }
+        ],
+        leave: [
+            { match: "ADBE Leave Color", tag: "Leave Color", fixed: { 1: 100 }, params: { color: 2, tol: 3, soft: 4 } }
         ]
     };
 
@@ -124,6 +170,13 @@ var FXLab = (function () {
         try {
             var p = effect.property(index);
             if (!p) return false;
+            // 型別檢查：數字只設給單一數值的參數，陣列只設給座標／顏色，避免參數順序不同時設錯
+            var t = p.propertyValueType;
+            if (typeof value === "number" && t !== PropertyValueType.OneD) return false;
+            if (value instanceof Array && (t === PropertyValueType.OneD || t === PropertyValueType.NO_VALUE ||
+                t === PropertyValueType.CUSTOM_VALUE)) return false;
+            if (p.hasMin && typeof value === "number" && value < p.minValue) return false;
+            if (p.hasMax && typeof value === "number" && value > p.maxValue) return false;
             if (p.numKeys > 0) p.setValueAtTime(time, value);
             else p.setValue(value);
             return true;
@@ -149,7 +202,22 @@ var FXLab = (function () {
             }
             for (var key in def.params) {
                 if (params.hasOwnProperty(key)) {
-                    if (!setProp(fx, def.params[key], params[key], time)) failed.push(def.tag + "." + key);
+                    var idxs = (def.params[key] instanceof Array) ? def.params[key] : [def.params[key]];
+                    for (var q = 0; q < idxs.length; q++) {
+                        if (!setProp(fx, idxs[q], params[key], time)) failed.push(def.tag + "." + key);
+                    }
+                }
+            }
+            if (def.expr) {
+                for (var ei in def.expr) {
+                    var code = def.expr[ei].replace(/\{\{(\w+)\}\}/g, function (m, k) {
+                        return params.hasOwnProperty(k) ? String(params[k]) : m;
+                    });
+                    try {
+                        var ep = fx.property(parseInt(ei, 10));
+                        if (ep && ep.canSetExpression) ep.expression = EXPR_MARK + def.tag + "\n" + code;
+                        else failed.push(def.tag + " 表達式#" + ei);
+                    } catch (x) { failed.push(def.tag + " 表達式#" + ei); }
                 }
             }
             touched++;
@@ -230,7 +298,107 @@ var FXLab = (function () {
         adj.adjustmentLayer = true;
         adj.label = 9; // 綠色標籤，方便辨識
         if (top) adj.moveBefore(top);
+        selectOnly(comp, adj);   // 選取新圖層，面板的「即時更新」才調得到它
         return adj;
+    }
+
+    // 黑色純色＋「增加」混合模式：黑色會消失，只留下特效畫出來的東西（閃電等）
+    function makeSolidLayer(comp, label) {
+        var sel = comp.selectedLayers, top = null;
+        for (var i = 0; i < sel.length; i++) {
+            if (!top || sel[i].index < top.index) top = sel[i];
+        }
+        var s = comp.layers.addSolid([0, 0, 0], PREFIX + label, comp.width, comp.height,
+                                     comp.pixelAspect, comp.duration);
+        s.blendingMode = BlendingMode.ADD;
+        s.label = 9;
+        if (top) s.moveBefore(top);
+        selectOnly(comp, s);
+        return s;
+    }
+
+    function selectOnly(comp, layer) {
+        var sel = comp.selectedLayers;
+        for (var i = 0; i < sel.length; i++) sel[i].selected = false;
+        layer.selected = true;
+    }
+
+    // ---- 攝影機運鏡用 ----
+    var CAM_CTRL = PREFIX + "運鏡控制";
+    var CAM_NAME = PREFIX + "攝影機";
+    var RIG_KEYS = ["ctrl.position", "ctrl.rotX", "ctrl.rotY", "ctrl.rotZ",
+                    "cam.position", "cam.rotZ", "cam.zoom", "cam.focus", "cam.aperture"];
+
+    function layerByName(comp, name) {
+        for (var i = 1; i <= comp.numLayers; i++) {
+            if (comp.layer(i).name === name) return comp.layer(i);
+        }
+        return null;
+    }
+
+    function getRig(comp) {
+        var ctrl = layerByName(comp, CAM_CTRL), cam = layerByName(comp, CAM_NAME);
+        if (!ctrl) {
+            ctrl = comp.layers.addNull(comp.duration);
+            ctrl.name = CAM_CTRL;
+            ctrl.threeDLayer = true;
+            ctrl.label = 9;
+            ctrl.property("ADBE Transform Group").property("ADBE Position").setValue([comp.width / 2, comp.height / 2, 0]);
+        }
+        if (!cam) {
+            cam = comp.layers.addCamera(CAM_NAME, [comp.width / 2, comp.height / 2]);
+            cam.autoOrient = AutoOrientType.NO_AUTO_ORIENT;   // 單節點攝影機，不會被目標點拉著轉
+            cam.parent = ctrl;
+            cam.label = 9;
+        }
+        if (!ctrl.threeDLayer) ctrl.threeDLayer = true;
+        if (!cam.parent || cam.parent.index !== ctrl.index) cam.parent = ctrl;   // 控制 Null 被刪過又重建時重新綁定
+        return { ctrl: ctrl, cam: cam };
+    }
+
+    function rigProp(rig, key) {
+        var parts = key.split("."), L = parts[0] === "cam" ? rig.cam : rig.ctrl;
+        var tg = L.property("ADBE Transform Group");
+        var opts = L.property("ADBE Camera Options Group");
+        switch (parts[1]) {
+            case "position": return tg.property("ADBE Position");
+            case "rotX": return tg.property("ADBE Rotate X");
+            case "rotY": return tg.property("ADBE Rotate Y");
+            case "rotZ": return tg.property("ADBE Rotate Z");
+            case "zoom": return opts ? opts.property("ADBE Camera Zoom") : null;
+            case "focus": return opts ? opts.property("ADBE Camera Focus Distance") : null;
+            case "aperture": return opts ? opts.property("ADBE Camera Aperture") : null;
+        }
+        return null;
+    }
+
+    // 找出目前還在用的運鏡名稱，刪掉沒人用的滑桿
+    function cleanupRig(rig) {
+        var used = {}, names = [], i;
+        for (i = 0; i < RIG_KEYS.length; i++) {
+            var p = rigProp(rig, RIG_KEYS[i]);
+            if (!p) continue;
+            var ex = "";
+            try { ex = p.expression; } catch (e) {}
+            if (ex.indexOf(EXPR_MARK) === 0) {
+                var nm = ex.substring(EXPR_MARK.length, ex.indexOf("\n") < 0 ? ex.length : ex.indexOf("\n"));
+                if (!used[nm]) { used[nm] = true; names.push(nm); }
+            }
+        }
+        var parade = rig.ctrl.property("ADBE Effect Parade");
+        for (i = parade.numProperties; i >= 1; i--) {
+            var fname = parade.property(i).name;
+            if (fname.indexOf(PREFIX) !== 0) continue;
+            var mv = fname.substring(PREFIX.length).split(" \u00B7 ")[0];
+            if (!used[mv]) parade.property(i).remove();
+        }
+        return names;
+    }
+
+    function presetDefs(id) {
+        var p = PRESETS[id];
+        if (!p) return null;
+        return { effects: p.effects || p, layer: p.layer || "" };
     }
 
     return {
@@ -239,15 +407,18 @@ var FXLab = (function () {
         },
 
         apply: function (presetId, params, useAdjustment, label) {
-            var defs = PRESETS[presetId];
-            if (!defs) return err("未知的預設：" + presetId);
+            var pd = presetDefs(presetId);
+            if (!pd) return err("未知的預設：" + presetId);
+            var defs = pd.effects;
             var comp = activeComp();
             if (!comp) return err("請先開啟一個合成 (Composition)");
 
             app.beginUndoGroup("FX Lab: " + label);
             try {
                 var targets;
-                if (useAdjustment) {
+                if (pd.layer === "solid") {
+                    targets = [makeSolidLayer(comp, label)];
+                } else if (useAdjustment || pd.layer === "adjust") {
                     targets = [makeAdjustmentLayer(comp, label)];
                 } else {
                     targets = effectLayers(comp);
@@ -270,9 +441,10 @@ var FXLab = (function () {
 
         // 即時更新：只改選取圖層上已存在的 FX Lab 特效，不新增
         update: function (presetId, params) {
-            var defs = PRESETS[presetId];
+            var pd = presetDefs(presetId);
             var comp = activeComp();
-            if (!defs || !comp) return ok("skip");
+            if (!pd || !comp) return ok("skip");
+            var defs = pd.effects;
             var layers = effectLayers(comp), n = 0;
             app.beginUndoGroup("FX Lab: 調整參數");
             try {
@@ -293,6 +465,100 @@ var FXLab = (function () {
                 list.push([fx[i].displayName, fx[i].category, fx[i].matchName]);
             }
             return ok(toJSON(list));
+        },
+
+        /*
+         * 攝影機運鏡：建立（或沿用）一組「控制 Null ＋ 攝影機」，攝影機的父層是 Null。
+         * spec: { name, params:[{key,label,value,literal}], exprs:{ "ctrl.rotY": code, ... }, dof, marker, make3D }
+         * 參數變成控制 Null 上的滑桿；同一個屬性的舊運鏡會被取代，不同屬性的運鏡會疊加。
+         */
+        makeCamera: function (spec) {
+            var comp = activeComp();
+            if (!comp) return err("請先開啟一個合成 (Composition)");
+            app.beginUndoGroup("FX Lab: " + spec.name);
+            try {
+                var rig = getRig(comp), i, made3D = 0;
+                if (spec.make3D) {
+                    var sel = comp.selectedLayers;
+                    for (i = 0; i < sel.length; i++) {
+                        var L = sel[i];
+                        if (L.index === rig.ctrl.index || L.index === rig.cam.index || !(L instanceof AVLayer) || L.threeDLayer) continue;
+                        try { L.threeDLayer = true; made3D++; } catch (e) {}
+                    }
+                }
+                var ctrlRef = "thisComp.layer(" + exprString(rig.ctrl.name) + ")", vals = {};
+                for (i = 0; i < spec.params.length; i++) {
+                    var prm = spec.params[i];
+                    if (prm.literal !== undefined) { vals[prm.key] = prm.literal; continue; }
+                    var sname = PREFIX + spec.name + " \u00B7 " + prm.label;
+                    ensureSlider(rig.ctrl, sname, prm.value, comp.time);
+                    vals[prm.key] = ctrlRef + ".effect(" + exprString(sname) + ")(1)";
+                }
+                var errors = [];
+                for (var key in spec.exprs) {
+                    if (!spec.exprs.hasOwnProperty(key)) continue;
+                    var code = spec.exprs[key].replace(/\{\{(\w+)\}\}/g, function (m, k) {
+                        return vals.hasOwnProperty(k) ? vals[k] : m;
+                    });
+                    var prop = rigProp(rig, key);
+                    if (!prop) { errors.push(key); continue; }
+                    prop.expression = EXPR_MARK + spec.name + "\n" + code;
+                    try { if (prop.expressionError) errors.push(prop.expressionError); } catch (x) {}
+                }
+                if (spec.dof) {
+                    try { rig.cam.property("ADBE Camera Options Group").property("ADBE Camera Depth of Field").setValue(1); } catch (e) {}
+                }
+                if (spec.marker) {
+                    try { rig.ctrl.property("ADBE Marker").setValueAtTime(comp.time, new MarkerValue(spec.name)); } catch (e) {}
+                }
+                var active = cleanupRig(rig);
+                var has3D = false;
+                for (i = 1; i <= comp.numLayers; i++) {
+                    var cl = comp.layer(i);
+                    if (i !== rig.ctrl.index && i !== rig.cam.index && cl.threeDLayer) { has3D = true; break; }
+                }
+                if (errors.length) return err("運鏡表達式有錯誤：" + errors[0]);
+                var msg = "已套用「" + spec.name + "」。目前運鏡：" + active.join(" + ");
+                if (made3D) msg += "（已把 " + made3D + " 個圖層設成 3D）";
+                if (!has3D) msg += "。注意：合成裡還沒有 3D 圖層，畫面不會動，請把要入鏡的圖層設成 3D";
+                return ok(msg);
+            } catch (e) {
+                return err(e.toString());
+            } finally {
+                app.endUndoGroup();
+            }
+        },
+
+        updateCamera: function (name, params) {
+            var comp = activeComp();
+            if (!comp) return ok("skip");
+            var ctrl = layerByName(comp, CAM_CTRL);
+            if (!ctrl) return ok("skip");
+            app.beginUndoGroup("FX Lab: 調整運鏡");
+            try {
+                for (var i = 0; i < params.length; i++) {
+                    var fx = findEffect(ctrl, PREFIX + name + " \u00B7 " + params[i].label);
+                    if (fx) setProp(fx, 1, params[i].value, comp.time);
+                }
+            } finally {
+                app.endUndoGroup();
+            }
+            return ok("已更新");
+        },
+
+        removeCamera: function () {
+            var comp = activeComp();
+            if (!comp) return err("請先開啟一個合成");
+            var cam = layerByName(comp, CAM_NAME), ctrl = layerByName(comp, CAM_CTRL);
+            if (!cam && !ctrl) return err("這個合成裡沒有 FX Lab 的運鏡");
+            app.beginUndoGroup("FX Lab: 移除運鏡");
+            try {
+                if (cam) cam.remove();
+                if (ctrl) ctrl.remove();
+            } finally {
+                app.endUndoGroup();
+            }
+            return ok("已移除 FX Lab 的攝影機和控制 Null");
         },
 
         // 掃描這個 AE 的外掛資料夾，找出不在特效清單裡的工具型外掛（例如 FX Console、Animation Composer）

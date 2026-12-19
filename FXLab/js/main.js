@@ -63,6 +63,93 @@
       swatch: "radial-gradient(circle, #cfe8ff, #6a8caf 70%)",
       controls: [
         { key: "blur", label: "模糊度", min: 0, max: 100, step: 0.5, value: 6 }
+      ] },
+
+    // ---------- 1.3.0 新增 ----------
+    { id: "rain", name: "下雨", desc: "自動建立調整圖層，整個畫面下雨（CC Rainfall）",
+      swatch: "repeating-linear-gradient(105deg, #1b2a44 0 6px, #9fb8e6 6px 7px, #1b2a44 7px 14px)",
+      controls: [
+        { key: "drops", label: "雨量", min: 500, max: 10000, step: 100, value: 4000 },
+        { key: "speed", label: "速度", min: 500, max: 10000, step: 100, value: 4000 },
+        { key: "wind", label: "風向", min: -2000, max: 2000, step: 50, value: 300 }
+      ] },
+    { id: "snow", name: "下雪", desc: "自動建立調整圖層，整個畫面下雪（CC Snowfall）",
+      swatch: "radial-gradient(circle at 20% 30%, #fff 0 2px, transparent 3px), radial-gradient(circle at 70% 60%, #fff 0 2px, transparent 3px), radial-gradient(circle at 45% 80%, #fff 0 1.5px, transparent 2.5px), linear-gradient(#2a3550, #5d6f96)",
+      controls: [
+        { key: "flakes", label: "雪量", min: 500, max: 20000, step: 100, value: 6000 },
+        { key: "size", label: "大小", min: 0.5, max: 12, step: 0.5, value: 3 },
+        { key: "speed", label: "速度", min: 10, max: 300, step: 5, value: 80 },
+        { key: "wind", label: "風向", min: -150, max: 150, step: 5, value: 20 }
+      ] },
+    { id: "sweep", name: "掃光", desc: "一道光帶斜斜掃過文字或 Logo，會自動重複（CC Light Sweep）",
+      swatch: "linear-gradient(115deg, #6b4a12 0 40%, #fff6d8 48%, #b8862b 56%, #6b4a12 100%)",
+      controls: [
+        { key: "dir", label: "角度", min: -90, max: 90, step: 1, value: -25 },
+        { key: "width", label: "光帶寬度", min: 5, max: 300, step: 1, value: 60 },
+        { key: "intensity", label: "亮度", min: 0, max: 200, step: 1, value: 80 },
+        { key: "period", label: "間隔秒數", min: 1, max: 6, step: 0.1, value: 2.6 }
+      ] },
+    { id: "lightning", name: "閃電", desc: "自動建立一層會不停變化的閃電，從畫面上方劈到下方（進階閃電）",
+      swatch: "linear-gradient(160deg, transparent 45%, #dfe8ff 47%, transparent 50%), radial-gradient(circle at 50% 50%, #4458b8, #05060c 70%)",
+      controls: [
+        { key: "sway", label: "擺動範圍", min: 0, max: 600, step: 10, value: 150 },
+        { key: "rate", label: "變化頻率", min: 2, max: 30, step: 1, value: 12 }
+      ] },
+    { id: "ripple", name: "漣漪水波", desc: "從中心不斷向外擴散的水波紋，會扭曲畫面（漣漪）",
+      swatch: "repeating-radial-gradient(circle, #1d6fa5 0 4px, #7fd0f5 4px 6px)",
+      controls: [
+        { key: "radius", label: "範圍 %", min: 5, max: 100, step: 1, value: 60 },
+        { key: "speed", label: "擴散速度", min: 0, max: 5, step: 0.1, value: 1.5 },
+        { key: "width", label: "波紋間距", min: 5, max: 200, step: 1, value: 40 },
+        { key: "height", label: "扭曲強度", min: 0, max: 200, step: 1, value: 40 }
+      ] },
+    { id: "flag", name: "旗幟波動", desc: "畫面像旗子、水面一樣持續波動。想固定一邊，到效果控制項把「固定」改成左邊緣（波形彎曲）",
+      swatch: "repeating-linear-gradient(90deg, #c9302c 0 8px, #f2f2f2 8px 16px)",
+      controls: [
+        { key: "height", label: "波浪高度", min: 0, max: 60, step: 1, value: 12 },
+        { key: "width", label: "波浪寬度", min: 20, max: 600, step: 5, value: 160 },
+        { key: "speed", label: "速度", min: 0, max: 5, step: 0.1, value: 1 }
+      ] },
+    { id: "kaleida", name: "萬花筒", desc: "把畫面切成鏡像扇形，並緩慢旋轉（CC Kaleida）",
+      swatch: "conic-gradient(#9a8cff, #f72585, #ffd166, #4cc9f0, #9a8cff, #f72585, #ffd166, #4cc9f0, #9a8cff)",
+      controls: [
+        { key: "size", label: "大小", min: 1, max: 100, step: 1, value: 30 },
+        { key: "spin", label: "旋轉 °/秒", min: 0, max: 180, step: 1, value: 15 }
+      ] },
+    { id: "bulge", name: "凸出放大鏡", desc: "在畫面中央做出球面凸起（負值變凹陷），像放大鏡、水滴（凸出）",
+      swatch: "radial-gradient(circle, #ffe9a8 0 20%, #6a5acd 60%, #1a1530 100%)",
+      controls: [
+        { key: "radius", label: "半徑", min: 20, max: 1500, step: 10, value: 300 },
+        { key: "height", label: "凸出量", min: -4, max: 4, step: 0.1, value: 1 }
+      ] },
+    { id: "echo", name: "回音殘影", desc: "把前幾格畫面疊上來做出拖影。要套在有動畫的圖層或預合成上（回音）",
+      swatch: "linear-gradient(90deg, rgba(76,201,240,.15), rgba(76,201,240,.4) 50%, #4cc9f0 85%, #9a8cff)",
+      controls: [
+        { key: "etime", label: "間隔秒數", min: -0.5, max: -0.01, step: 0.01, value: -0.05 },
+        { key: "count", label: "殘影數", min: 1, max: 30, step: 1, value: 8 },
+        { key: "intensity", label: "起始強度", min: 0, max: 1, step: 0.05, value: 1 },
+        { key: "decay", label: "衰減", min: 0, max: 1, step: 0.05, value: 0.7 }
+      ] },
+    { id: "huerot", name: "色相旋轉", desc: "整個畫面的顏色持續繞色環轉動，做迷幻、霓虹彩虹循環（色相/飽和度）",
+      swatch: "linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)",
+      controls: [
+        { key: "speed", label: "速度 °/秒", min: 0, max: 360, step: 5, value: 90 },
+        { key: "sat", label: "飽和度", min: -100, max: 100, step: 1, value: 0 }
+      ] },
+    { id: "tritone", name: "三色調", desc: "依亮度把畫面換成你指定的三個顏色，品牌色、MV 風格常用（三色調）",
+      swatch: "linear-gradient(90deg, #210d4d, #f2337f, #ffe073)",
+      controls: [
+        { key: "hi", label: "亮部", type: "color", value: "#ffe073" },
+        { key: "mid", label: "中間調", type: "color", value: "#f2337f" },
+        { key: "sh", label: "暗部", type: "color", value: "#210d4d" },
+        { key: "blend", label: "保留原色 %", min: 0, max: 100, step: 1, value: 0 }
+      ] },
+    { id: "leave", name: "保留單一顏色", desc: "畫面變黑白，只留下你選的顏色，引導視線（保留顏色）",
+      swatch: "radial-gradient(circle at 60% 50%, #e0313b 0 22%, transparent 23%), linear-gradient(90deg, #333, #aaa)",
+      controls: [
+        { key: "color", label: "保留顏色", type: "color", value: "#e0313b" },
+        { key: "tol", label: "容許度", min: 0, max: 100, step: 1, value: 25 },
+        { key: "soft", label: "邊緣柔化", min: 0, max: 100, step: 1, value: 10 }
       ] }
   ];
 
