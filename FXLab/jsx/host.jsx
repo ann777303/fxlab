@@ -157,6 +157,68 @@ var FXLab = (function () {
         return { touched: touched, failed: failed };
     }
 
+    // ---- 表達式分頁用 ----
+    var EXPR_MARK = "// FX Lab: ";
+    var TARGETS = {
+        position: function (L) { return L.property("ADBE Transform Group").property("ADBE Position"); },
+        scale:    function (L) { return L.property("ADBE Transform Group").property("ADBE Scale"); },
+        rotation: function (L) { return L.property("ADBE Transform Group").property("ADBE Rotate Z"); },
+        opacity:  function (L) { return L.property("ADBE Transform Group").property("ADBE Opacity"); },
+        sourceText: function (L) {
+            var t = L.property("ADBE Text Properties");
+            return t ? t.property("ADBE Text Document") : null;
+        }
+    };
+
+    // 屬性在圖層裡的「索引路徑」。加了滑桿特效後舊的參照可能失效，用路徑重新取回
+    function propPath(p) {
+        var path = [], cur = p;
+        for (var d = p.propertyDepth; d > 0; d--) {
+            path.unshift(cur.propertyIndex);
+            cur = cur.parentProperty;
+        }
+        return path;
+    }
+    function resolvePath(layer, path) {
+        var q = layer;
+        for (var i = 0; i < path.length; i++) q = q.property(path[i]);
+        return q;
+    }
+    function exprString(s) {
+        return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+    }
+    function ensureSlider(layer, name, value, time) {
+        var parade = layer.property("ADBE Effect Parade");
+        if (!parade) return false;
+        var fx = findEffect(layer, name);
+        if (!fx) {
+            if (!parade.canAddProperty("ADBE Slider Control")) return false;
+            parade.addProperty("ADBE Slider Control").name = name;
+            fx = findEffect(layer, name);
+        }
+        setProp(fx, 1, value, time);
+        return true;
+    }
+
+    // 走訪圖層所有屬性，清掉 FX Lab 加的表達式
+    function clearExpressions(group) {
+        var n = 0;
+        for (var i = 1; i <= group.numProperties; i++) {
+            var p = group.property(i);
+            try {
+                if (p.propertyType === PropertyType.PROPERTY) {
+                    if (p.canSetExpression && p.expression.indexOf(EXPR_MARK) === 0) {
+                        p.expression = "";
+                        n++;
+                    }
+                } else {
+                    n += clearExpressions(p);
+                }
+            } catch (e) {}
+        }
+        return n;
+    }
+
     function makeAdjustmentLayer(comp, label) {
         var sel = comp.selectedLayers;
         var top = null;
@@ -231,6 +293,35 @@ var FXLab = (function () {
                 list.push([fx[i].displayName, fx[i].category, fx[i].matchName]);
             }
             return ok(toJSON(list));
+        },
+
+        // 掃描這個 AE 的外掛資料夾，找出不在特效清單裡的工具型外掛（例如 FX Console、Animation Composer）
+        scanPlugins: function () {
+            var out = [], seen = {}, roots = [];
+            function add(n) {
+                n = File.decode(n).replace(/\.(aex|plugin)$/i, "").toLowerCase();
+                if (!seen[n]) { seen[n] = true; out.push(n); }
+            }
+            function walk(f, depth) {
+                if (depth > 5 || !f || !f.exists) return;
+                var items = f.getFiles();
+                if (!items) return;
+                for (var i = 0; i < items.length; i++) {
+                    var it = items[i];
+                    if (it instanceof Folder) {
+                        if (/\.plugin$/i.test(it.name)) add(it.name);
+                        else walk(it, depth + 1);
+                    } else if (/\.aex$/i.test(it.name)) {
+                        add(it.name);
+                    }
+                }
+            }
+            try { roots.push(new Folder(Folder.appPackage.fsName + "/Plug-ins")); } catch (e) {}
+            try { roots.push(new Folder(Folder.appPackage.parent.parent.fsName + "/Common/Plug-ins/7.0/MediaCore")); } catch (e) {}
+            for (var r = 0; r < roots.length; r++) {
+                try { walk(roots[r], 0); } catch (e) {}
+            }
+            return ok(toJSON(out));
         },
 
         // 直接加一個特效（就像從「效果」選單加）
@@ -310,15 +401,112 @@ var FXLab = (function () {
             }
         },
 
+        /*
+         * 套用表達式。spec 由面板傳來：
+         * { name, short, target, targetLabel, code, sliders, needsKeys,
+         *   params: [{ key, label, value, literal }] }
+         * code 裡的 {{key}} 會換成滑桿參照 effect("…")(1)，或直接換成數字
+         */
+        applyExpr: function (spec) {
+            var comp = activeComp();
+            if (!comp) return err("請先開啟一個合成 (Composition)");
+            var jobs = [], skipped = 0, i, j;
+
+            if (spec.target === "selected") {
+                var props = comp.selectedProperties;
+                for (i = 0; i < props.length; i++) {
+                    var sp = props[i];
+                    if (sp.propertyType === PropertyType.PROPERTY && sp.canSetExpression) {
+                        jobs.push({ layer: sp.propertyGroup(sp.propertyDepth), path: propPath(sp), label: sp.name });
+                    }
+                }
+                if (!jobs.length) return err("請先在時間軸點選要套用的屬性（例如按 P 展開位置，再點一下「位置」）");
+            } else {
+                var getter = TARGETS[spec.target], layers = comp.selectedLayers;
+                if (!layers.length) return err("請先選取至少一個圖層");
+                for (i = 0; i < layers.length; i++) {
+                    var tp = null;
+                    try { tp = getter(layers[i]); } catch (e) {}
+                    if (!tp || !tp.canSetExpression) { skipped++; continue; }
+                    if (tp.dimensionsSeparated) return err("「" + layers[i].name + "」的位置已分離尺寸，請先取消「分離尺寸」");
+                    jobs.push({ layer: layers[i], path: propPath(tp), label: spec.targetLabel });
+                }
+                if (!jobs.length) {
+                    return err(spec.target === "sourceText" ? "請選取文字圖層" : "選取的圖層沒有「" + spec.targetLabel + "」屬性");
+                }
+            }
+
+            app.beginUndoGroup("FX Lab: " + spec.name);
+            try {
+                var errors = [], noKeys = 0;
+                for (i = 0; i < jobs.length; i++) {
+                    var job = jobs[i], vals = {};
+                    for (j = 0; j < spec.params.length; j++) {
+                        var prm = spec.params[j];
+                        if (prm.literal !== undefined) {
+                            vals[prm.key] = prm.literal;
+                        } else {
+                            var sname = PREFIX + spec.short + " \u00B7 " + prm.label + " [" + job.label + "]";
+                            if (spec.sliders && ensureSlider(job.layer, sname, prm.value, comp.time)) {
+                                vals[prm.key] = "effect(" + exprString(sname) + ")(1)";
+                            } else {
+                                vals[prm.key] = String(prm.value);
+                            }
+                        }
+                    }
+                    var code = spec.code.replace(/\{\{(\w+)\}\}/g, function (m, k) {
+                        return vals.hasOwnProperty(k) ? vals[k] : m;
+                    });
+                    var prop = resolvePath(job.layer, job.path);
+                    prop.expression = EXPR_MARK + spec.name + "\n" + code;
+                    try { if (prop.expressionError) errors.push(job.layer.name + "：" + prop.expressionError); } catch (x) {}
+                    if (spec.needsKeys && prop.numKeys < 1) noKeys++;
+                }
+                var msg = "已套用「" + spec.name + "」到 " + jobs.length + " 個屬性";
+                if (skipped) msg += "（略過 " + skipped + " 個不適用的圖層）";
+                if (noKeys) msg += "。這個表達式要搭配關鍵影格：請先在該屬性打至少兩個關鍵影格";
+                if (errors.length) return err("表達式有錯誤：" + errors[0]);
+                return ok(msg);
+            } catch (e) {
+                return err(e.toString());
+            } finally {
+                app.endUndoGroup();
+            }
+        },
+
+        // 即時更新：只改選取圖層上這個表達式的滑桿數值
+        updateExpr: function (short, params) {
+            var comp = activeComp();
+            if (!comp) return ok("skip");
+            var layers = effectLayers(comp), n = 0;
+            app.beginUndoGroup("FX Lab: 調整表達式參數");
+            try {
+                for (var i = 0; i < layers.length; i++) {
+                    var parade = layers[i].property("ADBE Effect Parade");
+                    for (var e = 1; e <= parade.numProperties; e++) {
+                        var fx = parade.property(e);
+                        for (var j = 0; j < params.length; j++) {
+                            var head = PREFIX + short + " \u00B7 " + params[j].label + " [";
+                            if (fx.name.indexOf(head) === 0 && setProp(fx, 1, params[j].value, comp.time)) n++;
+                        }
+                    }
+                }
+            } finally {
+                app.endUndoGroup();
+            }
+            return ok(n ? "已更新" : "skip");
+        },
+
         removeAll: function () {
             var comp = activeComp();
             if (!comp) return err("請先開啟一個合成");
             var layers = effectLayers(comp);
             if (!layers.length) return err("請先選取圖層");
-            var n = 0;
+            var n = 0, nExpr = 0;
             app.beginUndoGroup("FX Lab: 移除特效");
             try {
                 for (var i = 0; i < layers.length; i++) {
+                    nExpr += clearExpressions(layers[i]);   // 先清表達式，免得滑桿刪掉後表達式報錯
                     var parade = layers[i].property("ADBE Effect Parade");
                     for (var j = parade.numProperties; j >= 1; j--) {
                         if (parade.property(j).name.indexOf(PREFIX) === 0) {
@@ -330,7 +518,7 @@ var FXLab = (function () {
             } finally {
                 app.endUndoGroup();
             }
-            return ok("已移除 " + n + " 個 FX Lab 特效");
+            return ok("已移除 " + n + " 個 FX Lab 特效、" + nExpr + " 個表達式");
         }
     };
 })();

@@ -183,10 +183,11 @@
     b.addEventListener("click", function () {
       var tab = b.getAttribute("data-tab");
       Array.prototype.forEach.call(tabButtons, function (x) { x.classList.toggle("active", x === b); });
-      document.getElementById("tab-builtin").hidden = tab !== "builtin";
-      document.getElementById("tab-mine").hidden = tab !== "mine";
-      // 「即時更新」只對內建效果的滑桿有用
-      document.getElementById("liveWrap").style.visibility = tab === "builtin" ? "" : "hidden";
+      Array.prototype.forEach.call(document.querySelectorAll(".tab-page"), function (pg) {
+        pg.hidden = pg.id !== "tab-" + tab;
+      });
+      // 「即時更新」只對有滑桿的分頁有用
+      document.getElementById("liveWrap").style.visibility = (tab === "mine") ? "hidden" : "";
     });
   });
 
@@ -299,7 +300,13 @@
       if (e.cat !== lastCat) { fxList.appendChild(el("div", "fx-cat-head", e.cat)); lastCat = e.cat; }
       var item = el("div", "fx-item");
       item.title = "點一下加到選取的圖層（" + e.match + "）";
-      item.appendChild(el("span", null, e.name));
+      var text = el("div", "fx-text");
+      text.appendChild(el("span", null, e.name));
+      // 認得的外掛顯示一行用途；不認得的第三方外掛至少顯示分類
+      var info = window.FXLabPluginInfo ? window.FXLabPluginInfo(e) : null;
+      if (info) text.appendChild(el("span", "fx-sub", info));
+      else if (e.third) text.appendChild(el("span", "fx-sub", "第三方特效 · 分類：" + e.cat + " · 加到圖層後在效果控制項調整"));
+      item.appendChild(text);
       item.appendChild(el("span", "plus", "＋"));
       item.addEventListener("click", function () {
         evalHost("FXLab.applyEffect(" + JSON.stringify(e.match) + "," + JSON.stringify(e.name) + "," +
@@ -321,6 +328,8 @@
         } catch (e) { allEffects = []; }
       }
       renderEffects();
+      // 通知外掛介紹區（plugins.js）
+      document.dispatchEvent(new CustomEvent("fxlab:effects", { detail: allEffects }));
       return r;
     });
   }
@@ -335,6 +344,13 @@
   });
 
   renderMine();
+
+  // 給 exprtab.js 等其他分頁共用
+  window.FXLabUI = {
+    evalHost: evalHost, parse: parse, toast: toast, el: el, showResult: showResult,
+    isLive: function () { return optLive.checked; },
+    useAdjust: function () { return optAdjust.checked; }
+  };
 
   // ================= 啟動 =================
   evalHost("FXLab.ping()").then(function (res) {

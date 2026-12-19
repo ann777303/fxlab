@@ -13,6 +13,7 @@
 
   <nav class="tabs">
     <button data-tab="builtin" class="active">內建效果</button>
+    <button data-tab="expr">表達式</button>
     <button data-tab="mine">我的外掛</button>
   </nav>
 
@@ -27,8 +28,23 @@
       <div id="presets"></div>
     </div>
 
-    <!-- 分頁 2：我的外掛 -->
+    <!-- 分頁 2：表達式（內容由 js/exprtab.js 產生） -->
+    <div id="tab-expr" class="tab-page" hidden>
+      <div class="block">
+        <input id="exprSearch" type="text" placeholder="搜尋：wiggle、彈跳、打字機、循環…">
+        <label class="toggle"><input type="checkbox" id="optSliders" checked> 用滑桿控制（之後可在「效果控制項」調整）</label>
+      </div>
+      <div id="exprList"></div>
+    </div>
+
+    <!-- 分頁 3：我的外掛 -->
     <div id="tab-mine" class="tab-page" hidden>
+      <div class="block">
+        <div class="block-title">你裝的外掛 <span id="guideCount" class="count"></span></div>
+        <div class="hint">這台 AE 讀得到的第三方外掛，每個都附上用途說明和示意動畫。</div>
+        <div id="pluginGuide"></div>
+      </div>
+
       <div class="block">
         <div class="block-title">存成我的預設</div>
         <div class="hint">先在 AE 裡把特效（包含外掛）調好，選取那個圖層，取個名字後按「儲存」。</div>
@@ -53,12 +69,14 @@
   </main>
 
   <footer>
-    <button id="btnRemove" class="ghost">移除選取圖層的 FX Lab 特效</button>
+    <button id="btnRemove" class="ghost">移除選取圖層的 FX Lab 特效與表達式</button>
     <div class="ver"><span id="verLabel">v?</span> · <a id="btnUpdate" href="#">檢查更新</a></div>
   </footer>
 
   <div id="toast"></div>
   <script src="js/main.js"></script>
+  <script src="js/exprtab.js"></script>
+  <script src="js/plugins.js"></script>
   <script src="js/updater.js"></script>
 </body>
 </html>

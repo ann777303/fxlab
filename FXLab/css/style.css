@@ -111,6 +111,31 @@ button.mini { width: auto; margin: 0 0 0 auto; padding: 2px 8px; font-size: 11px
 .fx-item:hover .plus { color: var(--accent); }
 .empty { color: var(--muted); font-size: 11px; padding: 6px 0; }
 
+/* 外掛介紹 */
+.pg-card { display: flex; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.pg-card:first-child { border-top: 0; }
+.pg-card canvas { width: 96px; height: 60px; border-radius: 4px; background: #15151a; flex: none; }
+.pg-name { font-weight: 600; }
+.pg-meta { color: var(--muted); font-size: 10.5px; }
+.pg-desc { font-size: 11px; margin-top: 3px; }
+.pg-where { color: var(--accent); font-size: 10.5px; margin-top: 3px; }
+.pg-guess { color: #c9a95a; font-size: 10.5px; }
+.fx-item .fx-text { display: flex; flex-direction: column; min-width: 0; }
+.fx-item .fx-sub { color: var(--muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 表達式分頁 */
+#exprSearch { margin-bottom: 6px; }
+.group-head { color: var(--accent); font-size: 11px; font-weight: 600; margin: 10px 2px 4px; letter-spacing: .5px; }
+.expr-en { font-family: Consolas, "Courier New", monospace; color: var(--muted); font-size: 10.5px; }
+.expr-desc { color: var(--muted); font-size: 11px; margin: 6px 0 2px; }
+.expr-tip { color: #c9a95a; font-size: 11px; margin-top: 6px; }
+select {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 4px; padding: 3px 6px; width: 100%; outline: none;
+}
+select:focus { border-color: var(--accent); }
+.ctrl select { grid-column: 2 / 4; }
+
 #toast {
   position: fixed; left: 10px; right: 10px; bottom: 56px;
   background: #111; border: 1px solid var(--line); border-radius: 5px;
