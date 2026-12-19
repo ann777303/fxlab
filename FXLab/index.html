@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <title>FX Lab</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">FX <span>Lab</span></div>
+    <div id="status" class="status idle">連線中…</div>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="builtin" class="active">內建效果</button>
+    <button data-tab="mine">我的外掛</button>
+  </nav>
+
+  <section class="options">
+    <label class="toggle"><input type="checkbox" id="optAdjust"> 建立調整圖層</label>
+    <label class="toggle" id="liveWrap"><input type="checkbox" id="optLive" checked> 即時更新</label>
+  </section>
+
+  <main>
+    <!-- 分頁 1：內建效果 -->
+    <div id="tab-builtin" class="tab-page">
+      <div id="presets"></div>
+    </div>
+
+    <!-- 分頁 2：我的外掛 -->
+    <div id="tab-mine" class="tab-page" hidden>
+      <div class="block">
+        <div class="block-title">存成我的預設</div>
+        <div class="hint">先在 AE 裡把特效（包含外掛）調好，選取那個圖層，取個名字後按「儲存」。</div>
+        <div class="row">
+          <input id="presetName" type="text" placeholder="例如：我的霓虹光">
+          <button id="btnSave" class="inline">儲存</button>
+        </div>
+      </div>
+
+      <div id="myPresets"></div>
+
+      <div class="block">
+        <div class="block-title">
+          已安裝的特效 <span id="fxCount" class="count"></span>
+          <button id="btnRefresh" class="mini ghost" title="重新向 AE 讀取特效清單">重新整理</button>
+        </div>
+        <input id="fxSearch" type="text" placeholder="搜尋特效名稱或分類…">
+        <label class="toggle"><input type="checkbox" id="optThird" checked> 只顯示第三方外掛（自動判斷）</label>
+        <div id="fxList"></div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <button id="btnRemove" class="ghost">移除選取圖層的 FX Lab 特效</button>
+    <div class="ver"><span id="verLabel">v?</span> · <a id="btnUpdate" href="#">檢查更新</a></div>
+  </footer>
+
+  <div id="toast"></div>
+  <script src="js/main.js"></script>
+  <script src="js/updater.js"></script>
+</body>
+</html>
