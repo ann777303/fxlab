@@ -251,6 +251,16 @@ var FXLab = (function () {
     }
 
     function ok(msg) { return "ok|" + msg; }
+
+    // ExtendScript 的 bug：在有 finally 的 try 裡 return，回傳值會變成 undefined（面板顯示「沒有回應」）。
+    // 所以需要中途 return 的操作都包在這裡：不用 finally。
+    function undoWrap(label, fn) {
+        var res;
+        app.beginUndoGroup(label);
+        try { res = fn(); } catch (e) { res = err(e.toString()); }
+        try { app.endUndoGroup(); } catch (e2) {}
+        return res;
+    }
     function err(msg) { return "error|" + msg; }
 
     // ---- ExtendScript 沒有 JSON，自己寫一個簡單的序列化 ----
@@ -971,8 +981,7 @@ var FXLab = (function () {
             var comp = activeComp();
             if (!comp) return err("請先開啟一個合成 (Composition)");
 
-            app.beginUndoGroup("FX Lab: " + label);
-            try {
+            return undoWrap("FX Lab: " + label, function () {
                 var targets;
                 if (pd.layer === "solid") {
                     targets = [makeSolidLayer(comp, label)];
@@ -993,11 +1002,7 @@ var FXLab = (function () {
                 var msg = "已套用到 " + targets.length + " 個圖層";
                 if (failed.length) msg += "（部分參數未設定：" + failed.join(", ") + "）";
                 return ok(msg);
-            } catch (e) {
-                return err(e.toString());
-            } finally {
-                app.endUndoGroup();
-            }
+            });
         },
 
         // 即時更新：只改選取圖層上已存在的 FX Lab 特效，不新增
@@ -1036,8 +1041,7 @@ var FXLab = (function () {
         makeCamera: function (spec) {
             var comp = activeComp();
             if (!comp) return err("請先開啟一個合成 (Composition)");
-            app.beginUndoGroup("FX Lab: " + spec.name);
-            try {
+            return undoWrap("FX Lab: " + spec.name, function () {
                 var rig = getRig(comp), i, made3D = 0;
                 if (spec.make3D) {
                     var sel = comp.selectedLayers;
@@ -1083,11 +1087,7 @@ var FXLab = (function () {
                 if (made3D) msg += "（已把 " + made3D + " 個圖層設成 3D）";
                 if (!has3D) msg += "。注意：合成裡還沒有 3D 圖層，畫面不會動，請把要入鏡的圖層設成 3D";
                 return ok(msg);
-            } catch (e) {
-                return err(e.toString());
-            } finally {
-                app.endUndoGroup();
-            }
+            });
         },
 
         updateCamera: function (name, params) {
@@ -1155,8 +1155,7 @@ var FXLab = (function () {
         applyEffect: function (matchName, displayName, useAdjustment) {
             var comp = activeComp();
             if (!comp) return err("請先開啟一個合成 (Composition)");
-            app.beginUndoGroup("FX Lab: " + displayName);
-            try {
+            return undoWrap("FX Lab: " + displayName, function () {
                 var targets = useAdjustment ? [makeAdjustmentLayer(comp, displayName)] : effectLayers(comp);
                 if (!targets.length) return err("請先選取至少一個圖層，或勾選「建立調整圖層」");
                 for (var i = 0; i < targets.length; i++) {
@@ -1165,11 +1164,7 @@ var FXLab = (function () {
                     parade.addProperty(matchName);
                 }
                 return ok("已加入「" + displayName + "」到 " + targets.length + " 個圖層");
-            } catch (e) {
-                return err(e.toString());
-            } finally {
-                app.endUndoGroup();
-            }
+            });
         },
 
         // 把選取圖層上的所有特效（含外掛）和目前參數記錄下來，交給面板存成預設
@@ -1193,8 +1188,7 @@ var FXLab = (function () {
         applyCustom: function (effects, useAdjustment, label) {
             var comp = activeComp();
             if (!comp) return err("請先開啟一個合成 (Composition)");
-            app.beginUndoGroup("FX Lab: " + label);
-            try {
+            return undoWrap("FX Lab: " + label, function () {
                 var targets = useAdjustment ? [makeAdjustmentLayer(comp, label)] : effectLayers(comp);
                 if (!targets.length) return err("請先選取至少一個圖層，或勾選「建立調整圖層」");
                 var missing = [], failed = 0;
@@ -1221,11 +1215,7 @@ var FXLab = (function () {
                 var msg = "已套用「" + label + "」到 " + targets.length + " 個圖層";
                 if (missing.length) msg += "（找不到外掛：" + missing.join(", ") + "）";
                 return ok(msg);
-            } catch (e) {
-                return err(e.toString());
-            } finally {
-                app.endUndoGroup();
-            }
+            });
         },
 
         /*
@@ -1263,8 +1253,7 @@ var FXLab = (function () {
                 }
             }
 
-            app.beginUndoGroup("FX Lab: " + spec.name);
-            try {
+            return undoWrap("FX Lab: " + spec.name, function () {
                 var errors = [], noKeys = 0;
                 for (i = 0; i < jobs.length; i++) {
                     var job = jobs[i], vals = {};
@@ -1294,11 +1283,7 @@ var FXLab = (function () {
                 if (noKeys) msg += "。這個表達式要搭配關鍵影格：請先在該屬性打至少兩個關鍵影格";
                 if (errors.length) return err("表達式有錯誤：" + errors[0]);
                 return ok(msg);
-            } catch (e) {
-                return err(e.toString());
-            } finally {
-                app.endUndoGroup();
-            }
+            });
         },
 
         // 即時更新：只改選取圖層上這個表達式的滑桿數值
@@ -1335,15 +1320,16 @@ var FXLab = (function () {
                 layers = textLayers(comp);
                 if (!layers.length) return err("請先選取文字圖層");
             }
-            var fails = [];
+            var fails = [], bad = null;
             app.beginUndoGroup("FX Lab: " + label);
             try {
                 for (var i = 0; i < layers.length; i++) r.run(layers[i], params, comp, fails);
             } catch (e) {
-                return err(e.toString());
+                bad = err(e.toString());
             } finally {
                 app.endUndoGroup();
             }
+            if (bad) return bad;
             var msg = r.text ? "已套用到 " + layers.length + " 個文字圖層" : "已建立「" + label + "」";
             if (fails.length) msg += "（部分項目未設定：" + fails.join(", ") + "）";
             return ok(msg);
