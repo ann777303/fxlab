@@ -440,10 +440,33 @@
   };
 
   // ================= 啟動 =================
-  evalHost("FXLab.ping()").then(function (res) {
+  // 主機腳本沒載入時：自己重新載入一次 host.jsx，失敗就把 AE 回報的錯誤（第幾行、什麼錯）顯示出來
+  function hostPath() {
+    var p = decodeURI(cep.getSystemPath("extension"));
+    p = /^file:\/\/\/[A-Za-z]:/.test(p) ? p.replace("file:///", "") : p.replace("file://", "");
+    return p + "/jsx/host.jsx";
+  }
+  function reloadHost() {
+    var script = "(function(){try{$.evalFile(File(" + JSON.stringify(hostPath()) + "));" +
+      "return (typeof FXLab !== 'undefined') ? 'ok|' + FXLab.ping() : 'error|載入後找不到 FXLab';}" +
+      "catch(e){return 'error|host.jsx 第 ' + e.line + ' 行：' + e.toString();}})()";
+    return evalHost(script);
+  }
+  function startup(res) {
     var r = parse(res);
     if (r.ok) setStatus("AE " + r.msg.split("x")[0], "ok");
     else setStatus(cep ? "主機腳本未載入" : "預覽模式", "bad");
     loadEffects();
+  }
+  evalHost("FXLab.ping()").then(function (res) {
+    if (!cep || parse(res).ok) return startup(res);
+    reloadHost().then(function (res2) {
+      var r2 = parse(res2);
+      if (r2.ok) return evalHost("FXLab.ping()").then(startup);
+      startup(res);
+      setStatus("主機腳本載入失敗：" + r2.msg, "bad");
+      document.getElementById("status").title = r2.msg;
+      if (window.console) console.error("[FX Lab] host.jsx", r2.msg);
+    });
   });
 })();
