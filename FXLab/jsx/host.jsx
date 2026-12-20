@@ -91,8 +91,81 @@ var FXLab = (function () {
         ],
         leave: [
             { match: "ADBE Leave Color", tag: "Leave Color", fixed: { 1: 100 }, params: { color: 2, tol: 3, soft: 4 } }
-        ]
+        ],
+
+        /* ---- 1.4.0 新增：「圖鑑」分頁（文字質感、黏黏球、文字登場、特殊鏡頭） ----
+         * post: 新建特效後再呼叫一次（例如加遮色片）
+         */
+        goo: [
+            { match: "ADBE Gaussian Blur 2", tag: "Goo Blur", params: { blur: 1 } },
+            { match: "ADBE Simple Choker", tag: "Goo Choke", params: { choke: 2 } }
+        ],
+        chrome: [
+            { match: "ADBE Bevel Alpha", tag: "Chrome Bevel", fixed: { 4: 0.8 }, params: { depth: 1 } },
+            { match: "CC Light Sweep", tag: "Chrome Sweep", fixed: { 4: 40, 5: 100 },
+              expr: { 1: "p = {{period}};\nt = time % p;\n[linear(t, 0, p * 0.7, -thisLayer.width * 0.3, thisLayer.width * 1.3), thisLayer.height / 2]" } }
+        ],
+        grunge: [
+            { match: "ADBE Roughen Edges", tag: "Grunge Edges", fixed: { 1: 4 }, params: { border: 3 },
+              expr: { 10: "posterizeTime({{fps}});\ntime * 360" } }
+        ],
+        glitter: [
+            { match: "ADBE Tint", tag: "Gold Foil", fixed: { 1: [0.45, 0.28, 0.05], 2: [1, 0.93, 0.66], 3: 100 } },
+            { match: "ADBE Noise", tag: "Glitter Grain", fixed: { 2: 0 }, params: { grain: 1 } },
+            { match: "ADBE Glo2", tag: "Glitter Glow", fixed: { 2: 70, 3: 8, 4: 0.8 } }
+        ],
+        chalk: [
+            { match: "ADBE Roughen Edges", tag: "Chalk Edges", fixed: { 1: 2 }, params: { rough: 3 },
+              expr: { 10: "posterizeTime({{fps}});\ntime * 500" } },
+            { match: "ADBE Turbulent Displace", tag: "Chalk Jitter", fixed: { 3: 5 }, params: { amount: 2 },
+              expr: { 6: "posterizeTime({{fps}});\ntime * 500" } }
+        ],
+        emboss: [
+            { match: "ADBE Bevel Alpha", tag: "Emboss", fixed: { 4: 0.6 }, params: { depth: 1 },
+              expr: { 2: "{{ang}} + Math.sin(time * 0.8) * 25" } }
+        ],
+        jtdistort: [
+            { match: "ADBE Turbulent Displace", tag: "Distort In", params: { size: 3 },
+              expr: { 2: "ease(time - inPoint, 0, {{dur}}, {{amt}}, 2)", 6: "time * 120" } }
+        ],
+        fisheye: [
+            { match: "ADBE Optics Compensation", tag: "Fisheye", params: { fov: 1 } }
+        ],
+        tiltshift: { layer: "adjust", post: function (layer, params, comp) {
+                var H = layer.height, W = layer.width;
+                var c = params.pos / 100 * H, half = params.band / 100 * H;
+                var m = addMask(layer, "移軸清晰帶", rectShape(-20, c - half, W + 20, c + half), true);
+                if (m) try { m.property("ADBE Mask Feather").setValue([0, H * 0.12]); } catch (e) {}
+            }, effects: [
+            { match: "ADBE Gaussian Blur 2", tag: "Tilt-shift Blur", fixed: { 3: 1 }, params: { blur: 1 } },
+            { match: "ADBE HUE SATURATION", tag: "Miniature Saturation", params: { sat: 4 } }
+        ] }
     };
+
+    // ---- 遮色片、形狀 ----
+    function rectShape(x0, y0, x1, y1) {
+        var s = new Shape();
+        s.vertices = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        s.closed = true;
+        return s;
+    }
+    function ellipseShape(cx, cy, r) {
+        var s = new Shape(), k = r * 0.5523;
+        s.vertices = [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]];
+        s.inTangents = [[-k, 0], [0, -k], [k, 0], [0, k]];
+        s.outTangents = [[k, 0], [0, k], [-k, 0], [0, -k]];
+        s.closed = true;
+        return s;
+    }
+    function addMask(layer, name, shape, inverted) {
+        try {
+            var m = layer.property("ADBE Mask Parade").addProperty("ADBE Mask Atom");
+            m.name = PREFIX + name;
+            m.property("ADBE Mask Shape").setValue(shape);
+            if (inverted) m.inverted = true;
+            return m;
+        } catch (e) { return null; }
+    }
 
     function ok(msg) { return "ok|" + msg; }
     function err(msg) { return "error|" + msg; }
@@ -395,10 +468,211 @@ var FXLab = (function () {
         return names;
     }
 
+    // ================= 1.4.0：「圖鑑」分頁的多步驟做法（文字動畫器、遮色片、形狀圖層） =================
+    function textLayers(comp) {
+        var out = [], sel = comp.selectedLayers;
+        for (var i = 0; i < sel.length; i++) if (sel[i] instanceof TextLayer) out.push(sel[i]);
+        return out;
+    }
+    function textAnimators(L) {
+        return L.property("ADBE Text Properties").property("ADBE Text Animators");
+    }
+    // 新增一個文字動畫器，props = { matchName: 數值 }；回傳動畫器的索引
+    function addAnimator(L, name, props, fails) {
+        var anims = textAnimators(L);
+        var an = anims.addProperty("ADBE Text Animator");
+        an.name = PREFIX + name;
+        var idx = an.propertyIndex;
+        for (var m in props) {
+            if (!props.hasOwnProperty(m)) continue;
+            try {
+                var ap = anims.property(idx).property("ADBE Text Animator Properties");
+                var p = ap.addProperty(m);
+                p.setValue(props[m]);
+            } catch (e) { fails.push(name + "：" + m); }
+        }
+        return idx;
+    }
+    function addExprSelector(L, idx, name, code, fails) {
+        try {
+            var sel = textAnimators(L).property(idx).property("ADBE Text Selectors").addProperty("ADBE Text Expressible Selector");
+            sel.property("ADBE Text Expressible Amount").expression = EXPR_MARK + name + "\n" + code;
+        } catch (e) { fails.push(name + " 選取器"); }
+    }
+    function addWigglySelector(L, idx, name, freq, fails) {
+        try {
+            var sel = textAnimators(L).property(idx).property("ADBE Text Selectors").addProperty("ADBE Text Wiggly Selector");
+            try { sel.property("ADBE Text Temporal Freq").setValue(freq); } catch (e1) { fails.push("擺動/秒"); }
+            try { sel.property("ADBE Text Character Correlation").setValue(0); } catch (e2) { fails.push("關聯性"); }
+        } catch (e) { fails.push(name + " 擺動選取器"); }
+    }
+    function num(v) { return String(Math.round(v * 1000) / 1000); }
+    // 每個字依序延遲：t = 這個字自己的時間，k = 0~1 進度
+    function staggerHead(d, dur) {
+        return "d = " + num(d) + ";\nt = time - inPoint - (textIndex - 1) * d;\nk = clamp(t / " + num(dur) + ", 0, 1);\n";
+    }
+    var CURVE_BACK = "s = 1.70158; x = k - 1;\ne = 1 + (s + 1) * x * x * x + s * x * x;   // easeOutBack\n(1 - e) * 100";
+    var CURVE_OUT = "Math.pow(1 - k, 3) * 100   // easeOutCubic";
+
+    function makeShapeGroup(layer) {
+        var grp = layer.property("ADBE Root Vectors Group").addProperty("ADBE Vector Group");
+        return grp.propertyIndex;
+    }
+    function vectors(layer, gi) {
+        return layer.property("ADBE Root Vectors Group").property(gi).property("ADBE Vectors Group");
+    }
+
+    var RECIPES = {
+        "jt-one": { text: true, run: function (L, p, comp, f) {
+            var i = addAnimator(L, "一字一字登場", { "ADBE Text Position 3D": [0, -p.h, 0], "ADBE Text Opacity": 0,
+                                                    "ADBE Text Rotation": p.rot }, f);
+            addExprSelector(L, i, "一字一字登場", staggerHead(p.d, 0.45) + CURVE_BACK, f);
+        } },
+        "jt-scale": { text: true, run: function (L, p, comp, f) {
+            var big = p.mode >= 1;
+            var props = big ? { "ADBE Text Scale 3D": [320, 320, 100], "ADBE Text Opacity": 0 }
+                            : { "ADBE Text Scale 3D": [0, 0, 100] };
+            var i = addAnimator(L, "放大登場", props, f);
+            addExprSelector(L, i, "放大登場", "seedRandom(textIndex + " + num(p.seed) + ", true);\n" +
+                "t = time - inPoint - random(0, " + num(p.spread) + ");\nk = clamp(t / 0.4, 0, 1);\n" +
+                (big ? CURVE_OUT : CURVE_BACK), f);
+        } },
+        "jt-stretch": { text: true, run: function (L, p, comp, f) {
+            var s = p.s * 100;
+            var i = addAnimator(L, "拉長登場", { "ADBE Text Scale 3D": p.mode >= 1 ? [100, s, 100] : [s, 100, 100] }, f);
+            addExprSelector(L, i, "拉長登場", staggerHead(p.d, 0.5) + CURVE_OUT, f);
+        } },
+        "jt-blink": { text: true, run: function (L, p, comp, f) {
+            var i = addAnimator(L, "閃爍登場", { "ADBE Text Opacity": 0 }, f);
+            addExprSelector(L, i, "閃爍登場",
+                "seedRandom(textIndex + " + num(p.seed) + ", true);\nstart = random(0, 1.2);\n" +
+                "t = time - inPoint - start;\nif (t < 0) 100;\nelse if (t > " + num(p.dur) + ") 0;\nelse {\n" +
+                "  seedRandom(Math.floor(time * 20) + textIndex * 100 + " + num(p.seed) + ", true);\n" +
+                "  (random() < 0.5) ? 100 : 0;\n}", f);
+            var r = applyToLayer(L, [{ match: "ADBE Glo2", tag: "Neon Glow", fixed: { 2: 50, 3: 25, 4: 1.5 } }], {}, true, comp.time);
+            for (var k = 0; k < r.failed.length; k++) f.push(r.failed[k]);
+        } },
+        "jt-boing": { text: true, run: function (L, p, comp, f) {
+            var head = "d = " + num(p.d) + ";\nt = time - inPoint - (textIndex - 1) * d;\n";
+            var a = addAnimator(L, "Q 彈登場 · 縮放", { "ADBE Text Scale 3D": [0, 0, 0] }, f);
+            addExprSelector(L, a, "Q 彈登場", head +
+                "if (t < 0) [100, 100, 100];\nelse {\n  g = Math.min(t / 0.12, 1);\n" +
+                "  w = " + num(p.k * 0.45) + " * Math.sin(t * 16) * Math.exp(-t * 5);\n" +
+                "  [100 * (1 - g * (1 - w)), 100 * (1 - g * (1 + w)), 100 * (1 - g)];\n}", f);
+            var b = addAnimator(L, "Q 彈登場 · 位置", { "ADBE Text Position 3D": [0, p.h, 0], "ADBE Text Opacity": 0 }, f);
+            addExprSelector(L, b, "Q 彈登場", head + "(t < 0) ? 100 : Math.pow(1 - clamp(t / 0.25, 0, 1), 3) * 100", f);
+        } },
+        "jt-tilt": { text: true, run: function (L, p, comp, f) {
+            try { L.threeDPerChar = true; } catch (e) { f.push("逐字 3D"); }
+            var i = addAnimator(L, "3D 傾斜登場", { "ADBE Text Rotation X": p.a, "ADBE Text Rotation Y": -Math.round(p.a * 0.7),
+                "ADBE Text Rotation": Math.round(p.a * 0.4), "ADBE Text Opacity": 0 }, f);
+            addExprSelector(L, i, "3D 傾斜登場", staggerHead(p.d, 0.6) + CURVE_OUT, f);
+        } },
+        "jt-shake": { text: true, run: function (L, p, comp, f) {
+            var amp = Math.round(p.a * 2.5);
+            var i = addAnimator(L, "文字震動", { "ADBE Text Position 3D": [amp, amp, 0], "ADBE Text Rotation": Math.round(p.a * 0.7) }, f);
+            addWigglySelector(L, i, "文字震動", p.f, f);
+        } },
+        "jt-circle": { text: true, run: function (L, p, comp, f) {
+            var m = addMask(L, "環狀路徑", ellipseShape(0, 0, p.R), false);
+            if (!m) { f.push("遮色片"); return; }
+            m.maskMode = MaskMode.NONE;   // 只當路徑用，不要裁切文字
+            var mi = m.propertyIndex;
+            try {
+                var po = L.property("ADBE Text Properties").property("ADBE Text Path Options");
+                po.property("ADBE Text Path").setValue(mi);
+                try { po.property("ADBE Text Reverse Path").setValue(1); } catch (e1) { f.push("反轉路徑"); }
+                try { po.property("ADBE Text Perpendicular To Path").setValue(1); } catch (e2) {}
+                po.property("ADBE Text First Margin").expression = EXPR_MARK + "環狀排列文字\ntime * " + num(p.s);
+            } catch (e) { f.push("路徑選項"); }
+            var i = addAnimator(L, "環狀排列文字", { "ADBE Text Opacity": 0 }, f);
+            addExprSelector(L, i, "環狀排列文字", "p = linear(time - inPoint, 0, 1.2, 0, 1);\n((textIndex - 1) / textTotal < p) ? 0 : 100", f);
+        } },
+        "jt-bgbar": { text: true, run: function (L, p, comp, f) {
+            var bar = comp.layers.addShape();
+            bar.name = PREFIX + "背景色條";
+            bar.label = 9;
+            bar.moveAfter(L);
+            bar.inPoint = L.inPoint; bar.outPoint = L.outPoint;
+            try {
+                var gi = makeShapeGroup(bar);
+                vectors(bar, gi).addProperty("ADBE Vector Shape - Group").property("ADBE Vector Shape").expression =
+                    EXPR_MARK + "背景色條\nL = thisComp.layer(" + exprString(L.name) + ");\n" +
+                    "r = L.sourceRectAtTime(time, false);\npad = " + Math.round(p.h * 0.4) + ";\n" +
+                    "a = L.toComp([r.left - pad, r.top + r.height / 2]);\n" +
+                    "b = L.toComp([r.left + r.width + pad, r.top + r.height / 2]);\n" +
+                    "createPath([fromComp(a), fromComp(b)], [], [], false)";
+                var st = vectors(bar, gi).addProperty("ADBE Vector Graphic - Stroke");
+                st.property("ADBE Vector Stroke Color").setValue(p.color);
+                st.property("ADBE Vector Stroke Width").setValue(p.h);
+                try { st.property("ADBE Vector Stroke Line Cap").setValue(2); } catch (e1) {}
+                var tr = vectors(bar, gi).addProperty("ADBE Vector Filter - Trim");
+                tr.property("ADBE Vector Trim End").expression = EXPR_MARK + "背景色條\nease(time - inPoint, 0, " + num(p.d) + ", 0, 100)";
+            } catch (e) { f.push("色條：" + e.toString()); }
+            var i = addAnimator(L, "背景色條字", { "ADBE Text Position 3D": [0, Math.round(p.h * 0.8), 0], "ADBE Text Opacity": 0 }, f);
+            addExprSelector(L, i, "背景色條字", "t = time - inPoint - " + num(p.d * 0.6) + ";\nk = clamp(t / 0.4, 0, 1);\n" + CURVE_OUT, f);
+        } },
+        "goo-balls": { text: false, run: function (L, p, comp, f) {
+            var sub = app.project.items.addComp(PREFIX + "黏黏球", comp.width, comp.height, comp.pixelAspect,
+                                                comp.duration, comp.frameRate);
+            var n = Math.round(p.n);
+            for (var b = 0; b < n; b++) {
+                var s = sub.layers.addShape();
+                s.name = "Ball " + (b + 1);
+                var gi = makeShapeGroup(s), r = Math.round(comp.height * (0.06 + 0.05 * ((b * 7) % 5) / 4));
+                vectors(s, gi).addProperty("ADBE Vector Shape - Ellipse").property("ADBE Vector Ellipse Size").setValue([r * 2, r * 2]);
+                vectors(s, gi).addProperty("ADBE Vector Graphic - Fill").property("ADBE Vector Fill Color").setValue(p.color);
+                s.property("ADBE Transform Group").property("ADBE Position").expression = EXPR_MARK + "黏黏球\n" +
+                    "seedRandom(index, true);\nr = random(0.12, 0.25) * thisComp.height;\n" +
+                    "s = random(0.6, 1.4) * " + num(p.sp) + ";\na = time * s + index;\n" +
+                    "c = [thisComp.width / 2, thisComp.height / 2];\n" +
+                    "[c[0] + Math.cos(a) * r * 1.4, c[1] + Math.sin(a * 1.3) * r * 0.75]";
+            }
+            var core = sub.layers.addShape();
+            core.name = "Core";
+            var cg = makeShapeGroup(core), cr = Math.round(comp.height * 0.12);
+            vectors(core, cg).addProperty("ADBE Vector Shape - Ellipse").property("ADBE Vector Ellipse Size").setValue([cr * 2, cr * 2]);
+            vectors(core, cg).addProperty("ADBE Vector Graphic - Fill").property("ADBE Vector Fill Color").setValue(p.color);
+            var lay = comp.layers.add(sub);
+            lay.label = 9;
+            var r2 = applyToLayer(lay, PRESETS.goo, { blur: p.blur, choke: p.choke }, true, comp.time);
+            for (var k = 0; k < r2.failed.length; k++) f.push(r2.failed[k]);
+            selectOnly(comp, lay);
+        } },
+        "bars": { text: false, run: function (L, p, comp, f) {
+            var ratio = [2.39, 2.0, 1.85][p.ratio] || 2.39;
+            var H = comp.height, W = comp.width, keep = W / ratio;
+            if (keep >= H) { f.push("這個合成本來就比 " + ratio + ":1 還寬，不需要黑邊"); return; }
+            var s = comp.layers.addSolid([0, 0, 0], PREFIX + ratio + ":1 黑邊", W, H, comp.pixelAspect, comp.duration);
+            s.label = 9;
+            var top = (H - keep) / 2;
+            addMask(s, "寬銀幕", rectShape(-10, top, W + 10, top + keep), true);
+            selectOnly(comp, s);
+        } }
+    };
+
+    // 刪掉 FX Lab 加的文字動畫器與遮色片
+    function removeNamed(L) {
+        var n = 0, j;
+        try {
+            if (L instanceof TextLayer) {
+                var anims = textAnimators(L);
+                for (j = anims.numProperties; j >= 1; j--) {
+                    if (anims.property(j).name.indexOf(PREFIX) === 0) { anims.property(j).remove(); n++; }
+                }
+            }
+            var masks = L.property("ADBE Mask Parade");
+            for (j = masks.numProperties; j >= 1; j--) {
+                if (masks.property(j).name.indexOf(PREFIX) === 0) { masks.property(j).remove(); n++; }
+            }
+        } catch (e) {}
+        return n;
+    }
+
     function presetDefs(id) {
         var p = PRESETS[id];
         if (!p) return null;
-        return { effects: p.effects || p, layer: p.layer || "" };
+        return { effects: p.effects || p, layer: p.layer || "", post: p.post || null };
     }
 
     return {
@@ -428,6 +702,9 @@ var FXLab = (function () {
                 for (var i = 0; i < targets.length; i++) {
                     var r = applyToLayer(targets[i], defs, params, true, comp.time);
                     failed = failed.concat(r.failed);
+                    if (pd.post) {
+                        try { pd.post(targets[i], params, comp); } catch (pe) { failed.push(pe.toString()); }
+                    }
                 }
                 var msg = "已套用到 " + targets.length + " 個圖層";
                 if (failed.length) msg += "（部分參數未設定：" + failed.join(", ") + "）";
@@ -763,6 +1040,31 @@ var FXLab = (function () {
             return ok(n ? "已更新" : "skip");
         },
 
+        // 「圖鑑」分頁：多步驟的做法（文字動畫器、遮色片、形狀圖層、示範合成）
+        recipe: function (id, params, label) {
+            var r = RECIPES[id];
+            if (!r) return err("未知的做法：" + id);
+            var comp = activeComp();
+            if (!comp) return err("請先開啟一個合成 (Composition)");
+            var layers = [null];
+            if (r.text) {
+                layers = textLayers(comp);
+                if (!layers.length) return err("請先選取文字圖層");
+            }
+            var fails = [];
+            app.beginUndoGroup("FX Lab: " + label);
+            try {
+                for (var i = 0; i < layers.length; i++) r.run(layers[i], params, comp, fails);
+            } catch (e) {
+                return err(e.toString());
+            } finally {
+                app.endUndoGroup();
+            }
+            var msg = r.text ? "已套用到 " + layers.length + " 個文字圖層" : "已建立「" + label + "」";
+            if (fails.length) msg += "（部分項目未設定：" + fails.join(", ") + "）";
+            return ok(msg);
+        },
+
         removeAll: function () {
             var comp = activeComp();
             if (!comp) return err("請先開啟一個合成");
@@ -773,6 +1075,7 @@ var FXLab = (function () {
             try {
                 for (var i = 0; i < layers.length; i++) {
                     nExpr += clearExpressions(layers[i]);   // 先清表達式，免得滑桿刪掉後表達式報錯
+                    n += removeNamed(layers[i]);
                     var parade = layers[i].property("ADBE Effect Parade");
                     for (var j = parade.numProperties; j >= 1; j--) {
                         if (parade.property(j).name.indexOf(PREFIX) === 0) {
@@ -784,7 +1087,7 @@ var FXLab = (function () {
             } finally {
                 app.endUndoGroup();
             }
-            return ok("已移除 " + n + " 個 FX Lab 特效、" + nExpr + " 個表達式");
+            return ok("已移除 " + n + " 個 FX Lab 特效／動畫器、" + nExpr + " 個表達式");
         }
     };
 })();
