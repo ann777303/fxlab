@@ -179,7 +179,50 @@ var FXLab = (function () {
             }, effects: [
             { match: "ADBE Gaussian Blur 2", tag: "Tilt-shift Blur", fixed: { 3: 1 }, params: { blur: 1 } },
             { match: "ADBE HUE SATURATION", tag: "Miniature Saturation", params: { sat: 4 } }
-        ] }
+        ] },
+
+        /* ---- 1.5.0：付費外掛的免費替代（全部用 AE 內建特效） ---- */
+        // Trapcode Particular → CC Particle World + 擾亂置換（流動感）+ 光暈
+        particles: { layer: "solid", effects: [
+            { match: "CC Particle World", tag: "Particles", params: { birth: 2, life: 3, vel: "5.2", grav: "5.4" } },
+            { match: "ADBE Turbulent Displace", tag: "Particle Flow", fixed: { 3: 80 }, params: { tb: 2 },
+              expr: { 6: "time * 120" } },
+            { match: "ADBE Glo2", tag: "Particle Glow", fixed: { 2: 40, 3: 15, 4: 1 } }
+        ] },
+        // Trapcode Shine → CC Light Rays（光源左右掃動）
+        shine: [
+            { match: "CC Light Rays", tag: "Light Rays", params: { intensity: 1, radius: 3 },
+              expr: { 2: "[thisLayer.width / 2 + Math.sin(time * {{sp}}) * thisLayer.width * 0.3, thisLayer.height * 0.42]" } }
+        ],
+        // Deep Glow → 三層光暈，半徑由小到大、強度遞減
+        deepglow: [
+            { match: "ADBE Glo2", tag: "Deep Glow S", fixed: { 2: 30 },
+              expr: { 3: "{{r}} * 0.12", 4: "{{ex}} * 1.0" } },
+            { match: "ADBE Glo2", tag: "Deep Glow M", fixed: { 2: 30 },
+              expr: { 3: "{{r}} * 0.45", 4: "{{ex}} * 0.6" } },
+            { match: "ADBE Glo2", tag: "Deep Glow L", fixed: { 2: 30 },
+              expr: { 3: "{{r}} * 1.6", 4: "{{ex}} * 0.35" } }
+        ],
+        // Optical Flares → 鏡頭光暈（黑色純色、增加模式）+ 光暈
+        flares: { layer: "solid", effects: [
+            { match: "ADBE Lens Flare", tag: "Lens Flare", params: { br: 2 },
+              expr: { 1: "[thisLayer.width * (0.5 + 0.35 * Math.sin(time * {{sp}})), thisLayer.height * 0.3]" } },
+            { match: "ADBE Glo2", tag: "Flare Glow", fixed: { 2: 50, 3: 40, 4: 0.6 } }
+        ] },
+        // Twitch → 變形（跳位、跳縮放）+ 方向模糊 + 亮度閃光，用同一組亂數決定這一格觸發哪一種
+        twitch: [
+            { match: "ADBE Geometry2", tag: "Twitch Move",
+              expr: { 2: "posterizeTime({{fps}});\nseedRandom(Math.floor(time * {{fps}}), true);\nhit = random() < {{amt}};\nty = Math.floor(random(4));\n(hit && ty == 0) ? value + [random(-1, 1) * {{amp}}, random(-0.3, 0.3) * {{amp}}] : value",
+                      4: "posterizeTime({{fps}});\nseedRandom(Math.floor(time * {{fps}}), true);\nhit = random() < {{amt}};\nty = Math.floor(random(4));\n(hit && ty == 1) ? value * random(1.1, 1.5) : value" } },
+            { match: "ADBE Motion Blur", tag: "Twitch Blur",
+              expr: { 2: "posterizeTime({{fps}});\nseedRandom(Math.floor(time * {{fps}}), true);\nhit = random() < {{amt}};\nty = Math.floor(random(4));\n(hit && ty == 2) ? random(40, 160) : 0" } },
+            { match: "ADBE Brightness & Contrast 2", tag: "Twitch Flash",
+              expr: { 1: "posterizeTime({{fps}});\nseedRandom(Math.floor(time * {{fps}}), true);\nhit = random() < {{amt}};\nty = Math.floor(random(4));\n(hit && ty == 3) ? 90 : 0" } }
+        ],
+        // ReelSmart Motion Blur → 像素動態模糊（手動快門）
+        rsmb: [
+            { match: "ADBE Pixel Motion Blur", tag: "Pixel Motion Blur", fixed: { 1: 2 }, params: { angle: 2, samples: 3 } }
+        ]
     };
 
     // ---- 遮色片、形狀 ----
@@ -279,9 +322,17 @@ var FXLab = (function () {
         return null;
     }
 
+    // 參數索引可以是數字，或 "5.2" 這種路徑（第 5 個群組裡的第 2 個參數）
+    function fxProp(effect, key) {
+        if (typeof key === "number") return effect.property(key);
+        var parts = String(key).split("."), cur = effect;
+        for (var i = 0; i < parts.length && cur; i++) cur = cur.property(parseInt(parts[i], 10));
+        return cur;
+    }
+
     function setProp(effect, index, value, time) {
         try {
-            var p = effect.property(index);
+            var p = fxProp(effect, index);
             if (!p) return false;
             // 型別檢查：數字只設給單一數值的參數，陣列只設給座標／顏色，避免參數順序不同時設錯
             var t = p.propertyValueType;
@@ -310,7 +361,7 @@ var FXLab = (function () {
                 fx.name = name;
                 fx = findEffect(layer, name); // addProperty 後重新取參照較安全
                 if (def.fixed) {
-                    for (var fi in def.fixed) setProp(fx, parseInt(fi, 10), def.fixed[fi], time);
+                    for (var fi in def.fixed) setProp(fx, fi, def.fixed[fi], time);
                 }
             }
             for (var key in def.params) {
@@ -327,7 +378,7 @@ var FXLab = (function () {
                         return params.hasOwnProperty(k) ? String(params[k]) : m;
                     });
                     try {
-                        var ep = fx.property(parseInt(ei, 10));
+                        var ep = fxProp(fx, ei);
                         if (ep && ep.canSetExpression) ep.expression = EXPR_MARK + def.tag + "\n" + code;
                         else failed.push(def.tag + " 表達式#" + ei);
                     } catch (x) { failed.push(def.tag + " 表達式#" + ei); }
@@ -705,6 +756,182 @@ var FXLab = (function () {
             var top = (H - keep) / 2;
             addMask(s, "寬銀幕", rectShape(-10, top, W + 10, top + keep), true);
             selectOnly(comp, s);
+        } },
+
+        /* ---- 1.5.0：付費外掛的免費替代 ---- */
+        // Plexus → 一個形狀圖層：點用 noise() 漂移，每兩點之間一條線，距離越遠越淡
+        "pl-plexus": { text: false, run: function (L, p, comp, f) {
+            var n = Math.max(3, Math.min(14, Math.round(p.n)));
+            var s = comp.layers.addShape();
+            s.name = PREFIX + "Plexus 連線";
+            s.label = 9;
+            try { s.property("ADBE Transform Group").property("ADBE Position").setValue([0, 0]); } catch (e0) {}
+            var sname = PREFIX + "連線距離";
+            ensureSlider(s, sname, p.d, comp.time);
+            var FN = "function P(i) {\n  seedRandom(i, true);\n" +
+                "  var x = random(0.06, 0.94) * thisComp.width, y = random(0.08, 0.92) * thisComp.height, s = random(1000);\n" +
+                "  var a = thisComp.width * 0.12;\n" +
+                "  return [x + noise([s, time * " + num(p.sp) + "]) * a, y + noise([s + 77, time * " + num(p.sp) + "]) * a];\n}\n";
+            var i, j, gi;
+            try {
+                for (i = 1; i <= n; i++) {
+                    for (j = i + 1; j <= n; j++) {
+                        gi = makeShapeGroup(s);
+                        s.property("ADBE Root Vectors Group").property(gi).name = "Line " + i + "-" + j;
+                        vectors(s, gi).addProperty("ADBE Vector Shape - Group").property("ADBE Vector Shape").expression =
+                            EXPR_MARK + "Plexus\n" + FN + "createPath([P(" + i + "), P(" + j + ")], [], [], false)";
+                        var st = vectors(s, gi).addProperty("ADBE Vector Graphic - Stroke");
+                        st.property("ADBE Vector Stroke Color").setValue(p.color);
+                        st.property("ADBE Vector Stroke Width").setValue(1.5);
+                        st.property("ADBE Vector Stroke Opacity").expression = EXPR_MARK + "Plexus\n" + FN +
+                            "d = length(P(" + i + "), P(" + j + "));\nmd = effect(" + exprString(sname) + ")(1);\nlinear(d, 0, md, 100, 0)";
+                    }
+                }
+                for (i = 1; i <= n; i++) {
+                    gi = makeShapeGroup(s);
+                    s.property("ADBE Root Vectors Group").property(gi).name = "Point " + i;
+                    var el = vectors(s, gi).addProperty("ADBE Vector Shape - Ellipse");
+                    el.property("ADBE Vector Ellipse Size").setValue([p.dot, p.dot]);
+                    el.property("ADBE Vector Ellipse Position").expression = EXPR_MARK + "Plexus\n" + FN + "P(" + i + ")";
+                    vectors(s, gi).addProperty("ADBE Vector Graphic - Fill").property("ADBE Vector Fill Color").setValue(p.color);
+                }
+            } catch (e) { f.push("形狀：" + e.toString()); }
+            var r = applyToLayer(s, [{ match: "ADBE Glo2", tag: "Plexus Glow", fixed: { 2: 40, 3: 12, 4: 0.8 } }], {}, true, comp.time);
+            for (var k = 0; k < r.failed.length; k++) f.push(r.failed[k]);
+            selectOnly(comp, s);
+        } },
+        // Element 3D → 改用內建 3D 算圖器把文字擠出厚度，加兩盞燈，Y 軸來回轉
+        "pl-3dtext": { text: true, run: function (L, p, comp, f) {
+            var want = ["ADBE Calder", "ADBE Ernst"], set = false;
+            try {
+                var have = comp.renderers;
+                for (var w = 0; w < want.length && !set; w++) {
+                    for (var h = 0; h < have.length; h++) if (have[h] === want[w]) { comp.renderer = want[w]; set = true; break; }
+                }
+            } catch (e1) {}
+            if (!set) f.push("3D 算圖器（請到 合成設定 › 3D 算圖器 手動改成「進階 3D」或「Cinema 4D」）");
+            try { L.threeDLayer = true; } catch (e2) { f.push("3D 圖層"); }
+            try { L.property("ADBE Extrsn Options Group").property("ADBE Extrsn Depth").setValue(p.depth); }
+            catch (e3) { f.push("擠出深度"); }
+            try {
+                L.property("ADBE Transform Group").property("ADBE Rotate Y").expression =
+                    EXPR_MARK + "3D 擠出文字\nMath.sin(time * " + num(p.sp) + ") * " + num(p.ang);
+            } catch (e4) { f.push("Y 旋轉"); }
+            var hasLight = false;
+            try { hasLight = !!comp.layer(PREFIX + "主光"); } catch (e6) {}
+            if (!hasLight) {
+                try {
+                    var key = comp.layers.addLight(PREFIX + "主光", [comp.width * 0.3, comp.height * 0.2]);
+                    key.lightType = LightType.POINT;
+                    key.property("ADBE Transform Group").property("ADBE Position").setValue([comp.width * 0.2, comp.height * 0.1, -600]);
+                    var amb = comp.layers.addLight(PREFIX + "環境光", [comp.width / 2, comp.height / 2]);
+                    amb.lightType = LightType.AMBIENT;
+                    amb.property("ADBE Light Options Group").property("ADBE Light Intensity").setValue(40);
+                } catch (e5) { f.push("燈光"); }
+            }
+        } },
+        // Trapcode Mir → 合成 80 年代網格地景：格線特效 + 擾亂置換做起伏，平放成 3D 地板往前流動
+        "pl-synth": { text: false, run: function (L, p, comp, f) {
+            var W = comp.width * 4, H = comp.height * 4;
+            var s = comp.layers.addSolid([0, 0, 0], PREFIX + "網格地景", W, H, comp.pixelAspect, comp.duration);
+            s.label = 9;
+            try {
+                s.threeDLayer = true;
+                var tg = s.property("ADBE Transform Group");
+                tg.property("ADBE Position").setValue([comp.width / 2, comp.height * 0.62, comp.height * 1.2]);
+                tg.property("ADBE Rotate X").setValue(80);
+            } catch (e1) { f.push("3D 擺放"); }
+            var cell = Math.round(p.cell);
+            var r = applyToLayer(s, [
+                { match: "ADBE Grid", tag: "Synth Grid", fixed: { 2: 2, 4: cell, 6: 3, 9: p.color } ,
+                  expr: { 1: "[value[0], value[1] + (time * " + num(p.sp) + ") % " + cell + "]" } },
+                { match: "ADBE Turbulent Displace", tag: "Synth Hills", fixed: { 3: 300 }, params: { hill: 2 } },
+                { match: "ADBE Glo2", tag: "Synth Glow", fixed: { 2: 30, 3: 25, 4: 1.2 } }
+            ], { hill: p.hill }, true, comp.time);
+            for (var k = 0; k < r.failed.length; k++) f.push(r.failed[k]);
+            selectOnly(comp, s);
+        } },
+        // Newton → 選取的圖層從上方掉下來、在原位彈跳停住（重力 + 彈性表達式）
+        "pl-drop": { text: false, run: function (L, p, comp, f) {
+            var sel = comp.selectedLayers;
+            if (!sel.length) { f.push("請先選取要掉落的圖層"); return; }
+            var code = EXPR_MARK + "重力掉落\n" +
+                "g = " + num(p.g) + "; e = " + num(p.b) + "; h = " + num(p.h) + ";\n" +
+                "seedRandom(index, true);\nt = time - inPoint - random(0, " + num(p.spread) + ");\n" +
+                "y = h;\nif (t >= 0) {\n  v = Math.sqrt(2 * g * h); tf = v / g;\n" +
+                "  if (t < tf) y = h - 0.5 * g * t * t;\n  else {\n    t -= tf; v *= e; y = 0;\n" +
+                "    while (v > 20) {\n      tb = 2 * v / g;\n      if (t < tb) { y = v * t - 0.5 * g * t * t; break; }\n" +
+                "      t -= tb; v *= e;\n    }\n  }\n}\nvalue - [0, y]";
+            var n = 0;
+            for (var i = 0; i < sel.length; i++) {
+                try {
+                    var pos = sel[i].property("ADBE Transform Group").property("ADBE Position");
+                    if (pos.dimensionsSeparated) { f.push(sel[i].name + "（位置已分離維度）"); continue; }
+                    pos.expression = code;
+                    n++;
+                } catch (e) { f.push(sel[i].name); }
+            }
+            if (!n) f.push("沒有圖層可以套用");
+        } },
+        // Trapcode Tao → 形狀圖層畫一條流動的正弦曲線，用中繼器複製、旋轉成扭轉的緞帶
+        "pl-ribbon": { text: false, run: function (L, p, comp, f) {
+            var s = comp.layers.addShape();
+            s.name = PREFIX + "流動緞帶";
+            s.label = 9;
+            try { s.property("ADBE Transform Group").property("ADBE Position").setValue([0, 0]); } catch (e0) {}
+            try {
+                var gi = makeShapeGroup(s);
+                vectors(s, gi).addProperty("ADBE Vector Shape - Group").property("ADBE Vector Shape").expression =
+                    EXPR_MARK + "流動緞帶\nn = 48; pts = [];\nfor (i = 0; i <= n; i++) {\n  u = i / n;\n" +
+                    "  x = -0.05 * thisComp.width + u * thisComp.width * 1.1;\n" +
+                    "  y = thisComp.height / 2 + Math.sin(u * Math.PI * 2 * " + num(p.w) + " + time * " + num(p.sp) + ") * thisComp.height * 0.18\n" +
+                    "      + noise([u * 2, time * 0.3]) * thisComp.height * 0.12;\n  pts.push([x, y]);\n}\ncreatePath(pts, [], [], false)";
+                var st = vectors(s, gi).addProperty("ADBE Vector Graphic - Stroke");
+                st.property("ADBE Vector Stroke Color").setValue(p.color);
+                st.property("ADBE Vector Stroke Width").setValue(2);
+                var rp = s.property("ADBE Root Vectors Group").addProperty("ADBE Vector Filter - Repeater");
+                rp.property("ADBE Vector Repeater Copies").setValue(Math.round(p.n));
+                rp.property("ADBE Vector Repeater Offset").expression = EXPR_MARK + "流動緞帶\nMath.sin(time * 0.7) * 2";
+                var rt = rp.property("ADBE Vector Repeater Transform");
+                rt.property("ADBE Vector Repeater Anchor").setValue([comp.width / 2, comp.height / 2]);
+                rt.property("ADBE Vector Repeater Position").setValue([0, 0]);
+                rt.property("ADBE Vector Repeater Rotation").setValue(p.tw);
+                rt.property("ADBE Vector Repeater Opacity 1").setValue(15);
+                rt.property("ADBE Vector Repeater Opacity 2").setValue(100);
+            } catch (e) { f.push("緞帶：" + e.toString()); }
+            var r = applyToLayer(s, [{ match: "ADBE Glo2", tag: "Ribbon Glow", fixed: { 2: 40, 3: 20, 4: 0.8 } }], {}, true, comp.time);
+            for (var k = 0; k < r.failed.length; k++) f.push(r.failed[k]);
+            selectOnly(comp, s);
+        } },
+        // Flow / Ease and Wizz → 對時間軸上選取的屬性寫入緩動曲線表達式（每兩個關鍵影格之間）
+        "pl-ease": { text: false, run: function (L, p, comp, f) {
+            var curves = [
+                "s = 1.70158 * " + num(p.amt) + "; x = t - 1;\ne = 1 + (s + 1) * x * x * x + s * x * x;",
+                "e = (t == 0) ? 0 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI / 3) * " + num(p.amt) + ") + 1;",
+                "e = (t == 1) ? 1 : 1 - Math.pow(2, -10 * t);",
+                "n1 = 7.5625; d1 = 2.75; x = t;\nif (x < 1 / d1) e = n1 * x * x;\n" +
+                "else if (x < 2 / d1) { x -= 1.5 / d1; e = n1 * x * x + 0.75; }\n" +
+                "else if (x < 2.5 / d1) { x -= 2.25 / d1; e = n1 * x * x + 0.9375; }\n" +
+                "else { x -= 2.625 / d1; e = n1 * x * x + 0.984375; }"
+            ];
+            var names = ["Back 回彈", "Elastic 彈簧", "Expo 急停", "Bounce 落地彈跳"];
+            var c = Math.max(0, Math.min(3, Math.round(p.curve)));
+            var code = EXPR_MARK + "緩動 " + names[c] + "\n" +
+                "n = 0;\nif (numKeys > 1) { n = nearestKey(time).index; if (key(n).time > time) n--; }\n" +
+                "if (n > 0 && n < numKeys) {\n  k1 = key(n); k2 = key(n + 1);\n" +
+                "  t = (time - k1.time) / (k2.time - k1.time);\n" + curves[c] + "\n" +
+                "  add(k1.value, mul(sub(k2.value, k1.value), e));\n} else value;";
+            var props = comp.selectedProperties, n = 0;
+            for (var i = 0; i < props.length; i++) {
+                var pr = props[i];
+                try {
+                    if (pr.propertyType !== PropertyType.PROPERTY || pr.numKeys < 2 || !pr.canSetExpression) continue;
+                    if (pr.propertyValueType === PropertyValueType.SHAPE || pr.propertyValueType === PropertyValueType.TEXT_DOCUMENT) continue;
+                    pr.expression = code;
+                    n++;
+                } catch (e) {}
+            }
+            if (!n) f.push("請先在時間軸選取有 2 個以上關鍵影格的屬性（例如按 P 展開位置後點一下「位置」）");
         } }
     };
 
