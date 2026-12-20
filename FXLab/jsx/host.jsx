@@ -1262,7 +1262,7 @@ var FXLab = (function () {
                         if (prm.literal !== undefined) {
                             vals[prm.key] = prm.literal;
                         } else {
-                            var sname = PREFIX + spec.short + " \u00B7 " + prm.label + " [" + job.label + "]";
+                            var sname = PREFIX + spec["short"] + " \u00B7 " + prm.label + " [" + job.label + "]";
                             if (spec.sliders && ensureSlider(job.layer, sname, prm.value, comp.time)) {
                                 vals[prm.key] = "effect(" + exprString(sname) + ")(1)";
                             } else {
@@ -1287,7 +1287,7 @@ var FXLab = (function () {
         },
 
         // 即時更新：只改選取圖層上這個表達式的滑桿數值
-        updateExpr: function (short, params) {
+        updateExpr: function (shortName, params) {
             var comp = activeComp();
             if (!comp) return ok("skip");
             var layers = effectLayers(comp), n = 0;
@@ -1298,7 +1298,7 @@ var FXLab = (function () {
                     for (var e = 1; e <= parade.numProperties; e++) {
                         var fx = parade.property(e);
                         for (var j = 0; j < params.length; j++) {
-                            var head = PREFIX + short + " \u00B7 " + params[j].label + " [";
+                            var head = PREFIX + shortName + " \u00B7 " + params[j].label + " [";
                             if (fx.name.indexOf(head) === 0 && setProp(fx, 1, params[j].value, comp.time)) n++;
                         }
                     }
