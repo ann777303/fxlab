@@ -124,6 +124,46 @@ var FXLab = (function () {
             { match: "ADBE Bevel Alpha", tag: "Emboss", fixed: { 4: 0.6 }, params: { depth: 1 },
               expr: { 2: "{{ang}} + Math.sin(time * 0.8) * 25" } }
         ],
+        // ---- 1.4.1：自發光與更多材質 ----
+        neon: [
+            { match: "ADBE Fill", tag: "Neon Color", params: { color: 3 } },
+            { match: "ADBE Glo2", tag: "Neon Core Glow", fixed: { 2: 40, 3: 10, 4: 2 } },
+            { match: "ADBE Glo2", tag: "Neon Spill Glow", fixed: { 2: 30, 4: 1 }, params: { r: 3 },
+              expr: { 4: "value + Math.sin(time * 2.2) * {{br}}" } }
+        ],
+        neontube: [
+            { match: "ADBE Fill", tag: "Tube Color", params: { color: 3 } },
+            { match: "ADBE Glo2", tag: "Tube Core Glow", fixed: { 2: 30, 3: 8, 4: 2.5 },
+              expr: { 4: "posterizeTime(14);\nseedRandom(Math.floor(time * 14), true);\n(random() < {{fl}}) ? 0 : value" } },
+            { match: "ADBE Glo2", tag: "Tube Spill Glow", fixed: { 2: 30, 3: 60, 4: 1 },
+              expr: { 4: "posterizeTime(14);\nseedRandom(Math.floor(time * 14), true);\n(random() < {{fl}}) ? 0 : value" } }
+        ],
+        plasma: [
+            { match: "ADBE Turbulent Displace", tag: "Plasma Jitter", fixed: { 3: 7 }, params: { amount: 2 },
+              expr: { 6: "posterizeTime({{sp}});\ntime * 800" } },
+            { match: "ADBE Fill", tag: "Plasma Color", params: { color: 3 } },
+            { match: "ADBE Glo2", tag: "Plasma Glow", fixed: { 2: 30, 3: 12, 4: 2 } },
+            { match: "ADBE Glo2", tag: "Plasma Spill", fixed: { 2: 30, 3: 50, 4: 1 } }
+        ],
+        holo: [
+            { match: "ADBE Bevel Alpha", tag: "Holo Bevel", fixed: { 1: 4, 4: 0.9 } },
+            { match: "ADBE Tritone", tag: "Holo Colors", fixed: { 1: [0.85, 0.95, 1], 2: [1, 0.7, 0.9], 3: [0.62, 0.55, 0.95] } },
+            { match: "ADBE HUE SATURATION", tag: "Holo Shift", expr: { 3: "value + time * {{speed}}" } },
+            { match: "CC Light Sweep", tag: "Holo Sweep", fixed: { 4: 40 }, params: { sw: 5 },
+              expr: { 1: "t = time % 2.4;\n[linear(t, 0, 1.6, -thisLayer.width * 0.3, thisLayer.width * 1.3), thisLayer.height / 2]" } }
+        ],
+        fire: [
+            { match: "ADBE Turbulent Displace", tag: "Fire Turbulence", fixed: { 3: 30 }, params: { amount: 2 },
+              expr: { 4: "[value[0], value[1] - time * {{speed}}]" } },
+            { match: "ADBE Fill", tag: "Fire Color", params: { color: 3 } },
+            { match: "ADBE Glo2", tag: "Fire Glow", fixed: { 2: 20, 3: 30, 4: 1.5 } }
+        ],
+        ice: [
+            { match: "ADBE Roughen Edges", tag: "Frost Edges", fixed: { 1: 3, 2: [1, 1, 1] }, params: { frost: 3 } },
+            { match: "ADBE Bevel Alpha", tag: "Ice Bevel", fixed: { 1: 3, 4: 0.8 } },
+            { match: "ADBE Tint", tag: "Ice Tint", fixed: { 1: [0.1, 0.35, 0.65], 2: [0.9, 0.97, 1], 3: 100 } },
+            { match: "ADBE Glo2", tag: "Ice Glow", fixed: { 2: 60, 3: 20, 4: 0.5 } }
+        ],
         jtdistort: [
             { match: "ADBE Turbulent Displace", tag: "Distort In", params: { size: 3 },
               expr: { 2: "ease(time - inPoint, 0, {{dur}}, {{amt}}, 2)", 6: "time * 120" } }
@@ -611,6 +651,23 @@ var FXLab = (function () {
             } catch (e) { f.push("色條：" + e.toString()); }
             var i = addAnimator(L, "背景色條字", { "ADBE Text Position 3D": [0, Math.round(p.h * 0.8), 0], "ADBE Text Opacity": 0 }, f);
             addExprSelector(L, i, "背景色條字", "t = time - inPoint - " + num(p.d * 0.6) + ";\nk = clamp(t / 0.4, 0, 1);\n" + CURVE_OUT, f);
+        } },
+        "tx-glass": { text: true, run: function (L, p, comp, f) {
+            // 由上到下：原文字（只留高光）→ 文字複本（遮罩）→ 調整圖層（模糊背景）
+            var matte = L.duplicate();
+            matte.name = PREFIX + "玻璃遮罩";
+            matte.moveAfter(L);
+            var adj = comp.layers.addSolid([1, 1, 1], PREFIX + "玻璃", comp.width, comp.height, comp.pixelAspect, comp.duration);
+            adj.adjustmentLayer = true;
+            adj.label = 9;
+            adj.moveAfter(matte);
+            try { adj.setTrackMatte(matte, TrackMatteType.ALPHA); }
+            catch (e1) { try { adj.trackMatteType = TrackMatteType.ALPHA; } catch (e2) { f.push("軌道遮罩"); } }
+            var r1 = applyToLayer(adj, [{ match: "ADBE Gaussian Blur 2", tag: "Glass Blur", fixed: { 3: 1 }, params: { b: 1 } }], { b: p.b * 3 }, true, comp.time);
+            var r2 = applyToLayer(L, [{ match: "ADBE Bevel Alpha", tag: "Glass Edge", fixed: { 1: 3, 4: 1 } }], {}, true, comp.time);
+            var all = r1.failed.concat(r2.failed);
+            for (var k = 0; k < all.length; k++) f.push(all[k]);
+            try { L.property("ADBE Transform Group").property("ADBE Opacity").setValue(p.op); } catch (e3) {}
         } },
         "goo-balls": { text: false, run: function (L, p, comp, f) {
             var sub = app.project.items.addComp(PREFIX + "黏黏球", comp.width, comp.height, comp.pixelAspect,
