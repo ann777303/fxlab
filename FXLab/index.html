@@ -16,6 +16,7 @@
     <button data-tab="expr">表達式</button>
     <button data-tab="cam">運鏡</button>
     <button data-tab="guide">圖鑑</button>
+    <button data-tab="text">文字</button>
     <button data-tab="mine">我的外掛</button>
   </nav>
 
@@ -56,6 +57,14 @@
         <input id="guideSearch" type="text" placeholder="搜尋：黏黏球、魚眼、浮雕、閃爍、拉長…">
       </div>
       <div id="guideList"></div>
+    </div>
+
+    <!-- 分頁：文字工具（內容由 js/texttab.js 產生） -->
+    <div id="tab-text" class="tab-page" hidden>
+      <div class="block">
+        <div class="hint">歌詞與字幕用的文字工具：LRC 匯入、底暈、內暗角、Multiply 底影、片尾名單。先點開主合成再按套用；每次套用都可以用 Ctrl+Z 復原。</div>
+      </div>
+      <div id="textList"></div>
     </div>
 
     <!-- 分頁 5：我的外掛 -->
@@ -100,6 +109,9 @@
   <script src="js/camtab.js"></script>
   <script src="js/guidetab.js"></script>
   <script src="js/plugins.js"></script>
+  <script src="js/texttab.js"></script>
+  <script src="js/extratab.js"></script>
+  <script src="js/recommend.js"></script>
   <script src="js/updater.js"></script>
 </body>
 </html>
