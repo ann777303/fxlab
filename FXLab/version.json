@@ -1,5 +1,5 @@
 {
-  "version": "1.7.0",
+  "version": "1.8.0",
   "files": [
     "index.html",
     "css/style.css",
@@ -16,7 +16,6 @@
     "js/recommend.js",
     "jsx/extra.jsx",
     "CSXS/manifest.xml",
-    ".debug",
     "version.json"
   ]
 }

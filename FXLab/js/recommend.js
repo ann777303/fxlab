@@ -100,6 +100,7 @@
   onlyMissing.addEventListener("change", render);
 
   function openURL(url) {
+    if (!/^https:\/\//.test(url)) return;   // 只開 https 網址
     try {
       if (window.cep && window.cep.util && window.cep.util.openURLInDefaultBrowser) { window.cep.util.openURLInDefaultBrowser(url); return; }
     } catch (e) {}
@@ -144,15 +145,12 @@
     (ev.detail || []).forEach(function (e) { list.push(e.match, e.name); });
     addNames(list);
   });
-  UI.evalHost("FXLab.scanPlugins()").then(function (res) {
-    var r = UI.parse(res);
-    if (r.ok) { try { addNames(JSON.parse(r.msg)); } catch (e) {} }
-  });
-  // 腳本、預設、CEP 面板不在特效清單裡，另外掃描資料夾
-  setTimeout(function () {
-    if (!window.FXLabExtraCall) return;
-    window.FXLabExtraCall("scanScripts", [], true).then(function (r) {
-      if (r && r.ok) { try { addNames(JSON.parse(r.msg)); } catch (e) {} }
-    });
-  }, 800);
+  // 外掛資料夾和腳本、預設、CEP 面板資料夾（不在特效清單裡）：
+  // 打開「我的外掛」分頁時才掃描，結果有快取（見 main.js 的 scan）
+  function loadScans(force) {
+    UI.scan("plugins", force).then(function (list) { if (list) addNames(list); });
+    UI.scan("scripts", force).then(function (list) { if (list) addNames(list); });
+  }
+  UI.onTabOpen("mine", function () { loadScans(false); });
+  document.addEventListener("fxlab:rescan", function () { loadScans(true); });
 })();

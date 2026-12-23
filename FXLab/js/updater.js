@@ -43,12 +43,28 @@
     return fetch(BASE + rel + "?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
       if (!r.ok) throw new Error("下載失敗（" + r.status + "）：" + rel);
       return r.text();
+    }).then(function (t) {
+      if (t.length > MAX_FILE) throw new Error("檔案太大，略過更新：" + rel);
+      return t;
     });
   }
 
-  // 只允許寫進面板自己的資料夾
+  // 只允許寫進面板自己的資料夾，而且只能是面板會用到的檔案類型
+  // （不接受 .debug、.exe、.bat 之類的檔案，就算更新來源被人動過手腳也寫不進來）
+  var ALLOWED = /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:html|css|js|jsx|json|xml)$/;
   function safePath(p) {
-    return typeof p === "string" && p.length > 0 && p.indexOf("..") < 0 && !/^[\\/]/.test(p) && p.indexOf(":") < 0;
+    return typeof p === "string" && p.length > 0 && p.length < 200 && p.indexOf("..") < 0 &&
+      !/^[\\/]/.test(p) && p.indexOf(":") < 0 && p.indexOf("\\") < 0 && ALLOWED.test(p);
+  }
+  var MAX_FILE = 2 * 1024 * 1024;   // 單一檔案上限 2 MB
+
+  // 舊版會裝一個 .debug 檔，它會在本機開一個除錯埠（8088），
+  // 本機上其他程式可以透過它在 AE 裡執行任意腳本，所以更新時順手刪掉
+  function removeDebugFile() {
+    try {
+      var f = extRoot() + "/.debug";
+      if (fs.stat && !fs.stat(f).err) fs.deleteFile(f);
+    } catch (e) {}
   }
 
   function localVersion() {
@@ -62,6 +78,7 @@
     var current = localVersion();
     fetchText("version.json").then(function (txt) {
       var remote = JSON.parse(txt);
+      if (!/^\d+\.\d+\.\d+$/.test(String(remote.version))) throw new Error("版本號格式不正確");
       if (compareVersion(remote.version, current) <= 0) {
         if (manual) notify("已經是最新版 v" + current);
         return;
@@ -116,6 +133,8 @@
   if (label) label.textContent = "v" + (fs && cep ? localVersion() : "?");
   var btn = document.getElementById("btnUpdate");
   if (btn) btn.addEventListener("click", function () { check(true); });
+
+  if (cep && fs) removeDebugFile();
 
   window.FXLabUpdate = { check: check };
   // 開啟面板後自動檢查一次（剛更新完的這次不檢查，萬一出錯也不會一直重複更新）
