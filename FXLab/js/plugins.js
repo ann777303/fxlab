@@ -267,7 +267,7 @@
         if (k.keys.some(function (key) { return n.indexOf(key) >= 0; })) { found[k.id] = true; changed = true; return; }
       }
     });
-    if (changed) render();
+    if (changed) { render(); start(); }
   }
 
   document.addEventListener("fxlab:effects", function (ev) {
@@ -276,27 +276,29 @@
     markFound(names);
   });
 
-  UI.evalHost("FXLab.scanPlugins()").then(function (res) {
-    var r = UI.parse(res);
-    if (!r.ok) return;
-    try { markFound(JSON.parse(r.msg)); } catch (e) {}
-  });
+  // 外掛資料夾掃描：打開「我的外掛」分頁時才做，結果有快取（見 main.js 的 scan）
+  function loadPlugins(force) {
+    UI.scan("plugins", force).then(function (list) { if (list) markFound(list); });
+  }
+  UI.onTabOpen("mine", function () { loadPlugins(false); });
+  document.addEventListener("fxlab:rescan", function () { loadPlugins(true); });
 
   render();
 
   // 示意動畫：只在「我的外掛」分頁看得到時才畫
-  var page = document.getElementById("tab-mine"), t0 = performance.now();
+  // 分頁沒打開時完全停下來，不佔 CPU
+  var page = document.getElementById("tab-mine"), t0 = performance.now(), running = false;
   function frame(now) {
-    if (!page.hidden && canvases.length) {
-      var t = (now - t0) / 1000;
-      canvases.forEach(function (cv) {
-        var c = cv.ctx;
-        c.setTransform(2, 0, 0, 2, 0, 0);
-        c.globalAlpha = 1; c.shadowBlur = 0; c.setLineDash([]);
-        try { cv.kb.draw(c, t); } catch (e) {}
-      });
-    }
+    if (page.hidden || !canvases.length) { running = false; return; }
+    var t = (now - t0) / 1000;
+    canvases.forEach(function (cv) {
+      var c = cv.ctx;
+      c.setTransform(2, 0, 0, 2, 0, 0);
+      c.globalAlpha = 1; c.shadowBlur = 0; c.setLineDash([]);
+      try { cv.kb.draw(c, t); } catch (e) {}
+    });
     requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  function start() { if (!running && !page.hidden && canvases.length) { running = true; requestAnimationFrame(frame); } }
+  document.addEventListener("fxlab:tab", function () { setTimeout(start, 0); });
 })();

@@ -427,7 +427,9 @@ var FXLab = (function () {
         return q;
     }
     function exprString(s) {
-        return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+        return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+            .replace(/\r/g, "\\r").replace(/\n/g, "\\n")
+            .replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029") + '"';
     }
     function ensureSlider(layer, name, value, time) {
         var parade = layer.property("ADBE Effect Parade");

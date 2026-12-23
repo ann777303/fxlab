@@ -22,9 +22,6 @@
         <Resources>
           <MainPath>./index.html</MainPath>
           <ScriptPath>./jsx/host.jsx</ScriptPath>
-          <CEFCommandLine>
-            <Parameter>--allow-file-access-from-files</Parameter>
-          </CEFCommandLine>
         </Resources>
         <Lifecycle>
           <AutoVisible>true</AutoVisible>
