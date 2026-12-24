@@ -20,6 +20,31 @@
 2. 重新啟動 After Effects。
 3. 從 **視窗 > 擴充功能 > FX Lab** 開啟面板。
 
+## 分頁
+
+| 分頁 | 做什麼 |
+|---|---|
+| 工具 | 緩動、錨點、彈性回彈、錯開圖層、拆開和合併形狀、加 Null 等日常操作 |
+| 動態 | 進場、退場、強調共 49 個動態，50 個轉場，15 個疊加，9 個場景模板，曲線編輯器 |
+| 效果 | 內建效果和素材庫效果 |
+| 表達式、運鏡、圖鑑、文字、外掛 | 見下面各節 |
+
+### 轉場
+
+選取前後兩個以上的圖層，每個剪接點都會加；鏡頭、色塊、模糊、光、故障類也可以不選圖層，加在時間指標。
+
+- 加進去的是一般的調整圖層、形狀圖層、遮色片和關鍵影格，都能再改。
+- 再套另一個會取代原本的；「移除轉場」會恢復圖層原本的長度。
+- 露出和推移類需要兩段畫面重疊，素材前後沒有多的畫面時會提醒。
+- 資料在 `js/transcore.js`，預覽在 `js/transview.js`，AE 端在 `jsx/trans.jsx`。
+
+### 讓 Claude 操作 AE（預設關閉）
+
+1. 在 Claude 桌面版的 Settings › Desktop app › Extensions › Manage，把 `claude-extension/FXLab-Claude.mcpb` 拖進去。
+2. 在面板右上角按「Claude」，勾選「允許 Claude 操作這個 AE」。
+
+只走面板資料夾裡的檔案，不開網路連接埠；只接受固定的動作，不能執行任意腳本。
+
 ## 使用
 
 - **套用**：先選取圖層，展開一種效果，按「套用」。
@@ -98,7 +123,7 @@
 - 「移除」按鈕會一併刪掉 FX Lab 加的文字動畫器和遮色片。
 - 特效組合類的卡片支援「即時更新」；文字動畫器類的要重新套用才會換參數。
 
-### 「我的外掛」分頁
+### 「外掛」分頁
 
 - **你裝的外掛**：偵測這台 AE 讀得到的第三方外掛（包含 FX Console 這類不在效果選單裡的工具），每個都附上用途說明、示意動畫和使用位置。依名稱推測的說明會特別標示。
 
@@ -107,13 +132,22 @@
 - **推薦外掛（1.7.0）**：Skill 素材庫收錄的 18 個 AE 外掛（Duik、Saber、FX Console、Deep Glow、Trapcode Particular 等）。會掃描特效清單、外掛資料夾、腳本資料夾和 CEP 擴充資料夾，標出這台 AE 已經裝了哪些；沒裝的可以打開官方頁面。付費外掛會註明 FX Lab 裡的免費替代。只提供連結，不會自動下載安裝。
 - **限制**：外掛內部的自訂資料（例如外掛自己的預設、曲線、圖層選擇器）沒辦法存，只會存數字、顏色、座標、勾選和下拉選單。
 
-### 自動更新
+### 更新
 
-面板每次開啟時，會去 GitHub 讀 `FXLab/version.json`。如果版本號比本機新，就下載 `files` 清單裡的所有檔案、覆蓋舊檔，然後重新載入面板。頁尾會顯示目前版本，也可以按「檢查更新」手動檢查。
+面板打開後會去 GitHub 讀 `FXLab/version.json`。有新版時頁尾會顯示「更新到 vX」，**按了才會安裝**。
 
-- 更新來源設定在 `js/updater.js` 的 `REPO`（格式是 `帳號/儲存庫`）。儲存庫必須是公開的。
-- 發佈新版的步驟：改好程式 → 把 `version.json` 的版本號加大 → 推送到 GitHub。
+- 每個檔案都要跟 `version.json` 裡的 SHA-256 相符，全部通過才寫入；有一個不對就保留舊版。
+- 1.8.0 以前的版本是自動安裝，更新到這一版之後才會先問。
+- 更新來源設定在 `js/updater.js` 的 `REPO`（格式是 `帳號/儲存庫`），儲存庫必須是公開的。
+- 發佈新版：改好程式 → `python release.py 新版本號` → 推送到 GitHub 的 `main`。
+- 改過 `jsx/host.jsx` 時，`host.jsx` 的 `FXLabBuild` 和 `js/main.js` 的 `HOST_BUILD` 要一起加。
 - 如果新版改到 `CSXS/manifest.xml`，面板會提示要重新啟動 AE。
+
+### 1.11.3
+
+- **新增**：轉場、疊加、20 個新動態、「工具」分頁、Claude 連線。
+- **啟動更快**：開面板只載入「工具」，其他分頁第一次點開才載入。外掛和特效清單留 7 天，按「重新整理」才重讀。
+- **安全**：更新改成先問再裝並核對檢查碼；面板加上內容安全政策，只能連 GitHub。
 
 ### 1.8.0：速度、外觀、安全性
 
@@ -128,18 +162,20 @@
 ## 專案結構
 
 ```
-FXLab/
+FXLab/                 面板
 ├─ CSXS/manifest.xml   擴充功能設定（ID、支援的 AE 版本、面板大小）
-├─ index.html          面板介面
-├─ css/style.css
-├─ js/main.js          面板邏輯；用 evalScript 呼叫 AE
-├─ js/guidetab.js      「圖鑑」分頁的資料與介面
-├─ js/texttab.js       「文字」分頁
-├─ js/extratab.js      內建效果分頁裡的「素材庫效果」
-├─ js/recommend.js     我的外掛分頁裡的「推薦外掛」
-├─ jsx/host.jsx        ExtendScript，實際操作 AE 的圖層與特效
-├─ jsx/texttools.jsx   「文字」分頁的 ExtendScript（第一次使用時載入）
-├─ jsx/extra.jsx       素材庫效果與外掛掃描的 ExtendScript（第一次使用時載入）
+├─ index.html、css/
+├─ js/main.js          共用功能、內建效果、外掛分頁
+├─ js/loader.js        分頁延後載入
+├─ js/catalog.js       全部效果的目錄，給 Claude 連線查詢
+├─ js/bridge.js        Claude 連線
+├─ js/toolstab.js      「工具」
+├─ js/motion*.js、js/trans*.js  「動態」：資料、預覽、介面
+├─ js/{expr,cam,guide,text}tab.js、extratab.js、plugins.js、recommend.js
+├─ js/updater.js       檢查更新
+└─ jsx/                實際操作 AE 的 ExtendScript（ES3 語法）
+claude-extension/      Claude 桌面版的擴充功能（原始碼和打包好的 .mcpb）
+release.py             發佈前更新版本號和檢查碼
 ```
 
 ## 新增自己的效果

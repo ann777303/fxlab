@@ -267,6 +267,17 @@ hslToRgb([h, 0.8, 0.6, 1])` },
       code: String.raw`value / (length(toComp([0, 0]), toComp([0.7071, 0.7071])) || 0.001)` }
   ];
 
+  if (window.FXLabCatalog) EXPR.forEach(function (x) {
+    function vals(v) { return x.params.map(function (c) { return c.type === "choice" ? { key: c.key, label: c.label, literal: c.values[v[c.key]] } : { key: c.key, label: c.label, value: v[c.key] }; }); }
+    window.FXLabCatalog.add({ id: "expr:" + x.id, group: "表達式", name: x.name, desc: x.desc + (x.needsKeys ? "（要先有關鍵影格）" : ""), params: x.params, targets: x.targets,
+      run: function (v, o) {
+        var t = o.target || x.targets[0];
+        var spec = { name: x.name, short: x.short, target: t, targetLabel: TLABEL[t], code: typeof x.code === "string" ? x.code : (x.code[t] || x.code["default"]), params: vals(v), sliders: true, needsKeys: !!x.needsKeys };
+        return UI.evalHost("FXLab.applyExpr(" + JSON.stringify(spec) + ")");
+      },
+      update: function (v) { return UI.evalHost("FXLab.updateExpr(" + JSON.stringify(x.short) + "," + JSON.stringify(vals(v).filter(function (p) { return p.literal === undefined; })) + ")"); } });
+  });
+
   var list = document.getElementById("exprList");
   var search = document.getElementById("exprSearch");
   var optSliders = document.getElementById("optSliders");

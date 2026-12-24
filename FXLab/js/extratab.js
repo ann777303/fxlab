@@ -30,7 +30,7 @@
   function ensureHost() {
     if (loaded) return Promise.resolve(true);
     if (!cep) { UI.toast("要在 After Effects 裡才能用", true); return Promise.resolve(false); }
-    var s = "(function(){try{if(typeof FXLabExtra==='undefined'){$.evalFile(File(" + JSON.stringify(hostFile()) + "));}" +
+    var s = "(function(){try{$.evalFile(File(" + JSON.stringify(hostFile()) + "));" +
       "return (typeof FXLabExtra!=='undefined')?'ok|loaded':'error|載入後找不到 FXLabExtra';}" +
       "catch(e){return 'error|extra.jsx 第 '+e.line+' 行：'+e.toString();}})()";
     return UI.evalHost(s).then(function (res) {
@@ -147,13 +147,24 @@
       note: "在目前時間建立。有選圖層的話，圓環會在那個圖層的位置；沒選就在畫面中央。" }
   ];
 
+  if (window.FXLabCatalog) FX.forEach(function (fx) {
+    function host(fn, args) {
+      return ensureHost().then(function (ok) {
+        return ok ? UI.evalHost("FXLabExtra." + fn + "(" + args.map(function (a) { return JSON.stringify(a); }).join(",") + ")") : "error|extra.jsx 載入失敗";
+      });
+    }
+    window.FXLabCatalog.add({ id: "extra:" + fx.id, group: "素材庫效果", name: fx.name, desc: fx.desc + "。" + fx.note, params: fx.ctrls, adjust: !!fx.adjust,
+      run: function (v, o) { return host("apply", [fx.id, v, fx.adjust ? !!o.adjustment : false]); },
+      update: fx.live ? function (v) { return host("update", [fx.id, v]); } : null });
+  });
+
   function buildCard(fx) {
     var card = el("div", "card");
     card.innerHTML = '<div class="card-head"><div class="swatch"></div><div><div class="card-title"></div><div class="card-desc"></div></div><div class="chev">▸</div></div><div class="card-body"></div>';
     card.querySelector(".swatch").style.background = fx.swatch;
     var title = card.querySelector(".card-title");
     title.textContent = fx.name;
-    title.appendChild(el("span", "ex-tag", "素材庫"));
+    title.title = "來自素材庫";
     card.querySelector(".card-desc").textContent = fx.desc;
     var body = card.querySelector(".card-body");
     fx.ctrls.forEach(function (c) { control(body, c); });
@@ -184,7 +195,7 @@
     var card = el("div", "card");
     card.innerHTML = '<div class="card-head"><div class="swatch"></div><div><div class="card-title"></div><div class="card-desc"></div></div><div class="chev">▸</div></div><div class="card-body"></div>';
     card.querySelector(".swatch").style.background = "conic-gradient(from 90deg,#2b4a6f,#7fb0c9,#e9d8b8,#2b4a6f)";
-    var t = card.querySelector(".card-title"); t.textContent = "360° 全景取景"; t.appendChild(el("span", "ex-tag", "素材庫"));
+    var t = card.querySelector(".card-title"); t.textContent = "360° 全景取景";
     card.querySelector(".card-desc").textContent = "把一張 2:1 全景圖當場景，從裡面取任意角度的透視畫面，還能讓鏡頭在場景裡轉";
     var body = card.querySelector(".card-body");
     var ol = el("ol", "ex-steps");
@@ -205,16 +216,14 @@
   // ---- 放進「內建效果」分頁最上面 ----
   var list = document.getElementById("presets");
   if (!list) return;
-  var wrap = el("div"), head = el("div", "block ex-head");
+  var wrap = el("div"), head = el("div", "ex-head");
   var ht = el("div", "block-title", "素材庫效果");
-  ht.appendChild(el("span", "count", "1.7 新增 · " + (FX.length + 1) + " 個"));
   head.appendChild(ht);
-  head.appendChild(el("div", "hint", "從 Skill 素材庫裡其他軟體的效果，改用 AE 內建功能重現。素材庫裡的漸層配色、3D 卡片環繞、彈簧晃動、水波，FX Lab 原本就有：分別在下面的「三色調」、運鏡分頁的「環繞」、表達式分頁的「慣性回彈」、下面的「漣漪水波」。"));
   wrap.appendChild(head);
   FX.forEach(function (fx) { wrap.appendChild(buildCard(fx)); });
   wrap.appendChild(vrCard());
-  var sep = el("div", "block ex-head");
-  sep.appendChild(el("div", "block-title", "原本的內建效果"));
+  var sep = el("div", "ex-head");
+  sep.appendChild(el("div", "block-title", "內建效果"));
   wrap.appendChild(sep);
   list.insertBefore(wrap, list.firstChild);
 })();

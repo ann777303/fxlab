@@ -1,0 +1,15 @@
+{
+  "manifest_version": "0.3",
+  "name": "fxlab-after-effects",
+  "display_name": "FX Lab（After Effects）",
+  "version": "1.0.0",
+  "description": "讓 Claude 透過 FX Lab 面板操作 After Effects：套效果、做動態、建場景、截畫面。",
+  "author": { "name": "米吉先生" },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server/index.js"] }
+  },
+  "tools_generated": true,
+  "compatibility": { "platforms": ["win32", "darwin"], "runtimes": { "node": ">=18" } }
+}

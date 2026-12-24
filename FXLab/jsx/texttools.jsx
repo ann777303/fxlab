@@ -1,4 +1,4 @@
-/*
+﻿/*
  * FX Lab \u2014 \u6587\u5b57\u5de5\u5177\uff08\u4e3b\u6a5f\u7aef\uff09
  * \u7531 js/texttab.js \u7b2c\u4e00\u6b21\u4f7f\u7528\u6642\u7528 $.evalFile \u8f09\u5165\u3002
  * \u529f\u80fd\uff1aLRC \u532f\u5165\u6b4c\u8a5e\u3001\u6587\u5b57\u5e95\u6688\u3001\u6587\u5b57\u5167\u6697\u89d2\u3001Multiply \u5e95\u5f71\u3002
@@ -508,3 +508,5 @@ var FXLabText = (function () {
         credits: credits
     };
 })();
+// AE 2027 的 $.evalFile 會把變數留在呼叫它的函式裡，所以要明確放到全域
+$.global.FXLabText = FXLabText;

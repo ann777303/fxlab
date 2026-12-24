@@ -34,7 +34,7 @@
   function ensureHost() {
     if (loaded) return Promise.resolve(true);
     if (!cep) return Promise.resolve(false);
-    var script = "(function(){try{if(typeof FXLabText==='undefined'){$.evalFile(File(" + JSON.stringify(hostFile()) + "));}" +
+    var script = "(function(){try{$.evalFile(File(" + JSON.stringify(hostFile()) + "));" +
       "return (typeof FXLabText!=='undefined')?'ok|loaded':'error|載入後找不到 FXLabText';}" +
       "catch(e){return 'error|texttools.jsx 第 '+e.line+' 行：'+e.toString();}})()";
     return UI.evalHost(script).then(function (res) {

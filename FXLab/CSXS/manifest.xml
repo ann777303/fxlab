@@ -22,6 +22,10 @@
         <Resources>
           <MainPath>./index.html</MainPath>
           <ScriptPath>./jsx/host.jsx</ScriptPath>
+          <CEFCommandLine>
+            <Parameter>--disable-background-timer-throttling</Parameter>
+            <Parameter>--disable-renderer-backgrounding</Parameter>
+          </CEFCommandLine>
         </Resources>
         <Lifecycle>
           <AutoVisible>true</AutoVisible>

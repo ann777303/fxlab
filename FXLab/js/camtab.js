@@ -116,6 +116,13 @@ v` } }
     "cam.zoom": "攝影機縮放", "cam.focus": "焦距", "cam.aperture": "光圈"
   };
 
+  if (window.FXLabCatalog) CAMS.forEach(function (x) {
+    function vals(v) { return x.params.map(function (c) { return c.type === "choice" ? { key: c.key, label: c.label, literal: c.values[v[c.key]] } : { key: c.key, label: c.label, value: v[c.key] }; }); }
+    window.FXLabCatalog.add({ id: "cam:" + x.en.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), group: "運鏡", name: x.name, desc: x.desc, params: x.params,
+      run: function (v) { return UI.evalHost("FXLab.makeCamera(" + JSON.stringify({ name: x.name, params: vals(v), exprs: x.exprs, dof: !!x.dof, marker: !!x.marker, make3D: true }) + ")"); },
+      update: function (v) { return UI.evalHost("FXLab.updateCamera(" + JSON.stringify(x.name) + "," + JSON.stringify(vals(v).filter(function (p) { return p.literal === undefined; })) + ")"); } });
+  });
+
   var list = document.getElementById("camList");
   var opt3D = document.getElementById("optMake3D");
 

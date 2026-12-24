@@ -12,13 +12,13 @@
   var css = document.createElement("style");
   css.textContent =
     ".rc-group{font-size:11px;color:var(--muted);margin:10px 0 4px;font-weight:600}" +
-    ".rc-item{border:1px solid var(--line);border-radius:6px;padding:7px 8px;margin-bottom:6px;background:var(--bg)}" +
+    ".rc-item{border-top:1px solid var(--line);padding:8px 0}" +
     ".rc-top{display:flex;align-items:center;gap:6px}.rc-name{font-weight:600}" +
-    ".rc-badge{font-size:10px;padding:0 6px;border-radius:8px;border:1px solid var(--line);color:var(--muted)}" +
-    ".rc-badge.on{color:#06d6a0;border-color:#06d6a0}" +
+    ".rc-badge{font-size:11px;color:var(--muted)}" +
+    ".rc-badge.on{color:var(--ok)}" +
     ".rc-top button{width:auto;margin:0 0 0 auto;padding:2px 8px;font-size:11px}" +
     ".rc-meta{color:var(--muted);font-size:11px;margin-top:2px}.rc-desc{font-size:12px;margin-top:3px}" +
-    ".rc-alt{font-size:11px;margin-top:3px;color:var(--accent)}";
+    ".rc-alt{font-size:11px;margin-top:3px;color:var(--text)}";
   document.head.appendChild(css);
 
   var ITEMS = [
@@ -91,7 +91,7 @@
   var block = el("div", "block"), title = el("div", "block-title", "推薦外掛（素材庫收錄）"), count = el("span", "count");
   title.appendChild(count);
   block.appendChild(title);
-  block.appendChild(el("div", "hint", "做手書、角色動畫、MV 常用的外掛。綠色是這台 AE 已經裝了；沒裝的按「官方頁面」自己下載，FX Lab 不會自動安裝。藍字是 FX Lab 裡現成的免費替代。"));
+  block.appendChild(el("div", "hint", "做手書、角色動畫、MV 常用的外掛。綠色是這台 AE 已經裝了；沒裝的按「官方頁面」自己下載，FX Lab 不會自動安裝。最後一行是 FX Lab 裡現成的替代。"));
   var onlyMissing = document.createElement("input"); onlyMissing.type = "checkbox";
   var lab = el("label", "toggle"); lab.appendChild(onlyMissing); lab.appendChild(document.createTextNode(" 只看還沒裝的"));
   block.appendChild(lab);
@@ -100,7 +100,7 @@
   onlyMissing.addEventListener("change", render);
 
   function openURL(url) {
-    if (!/^https:\/\//.test(url)) return;   // 只開 https 網址
+    if (!/^https:\/\//.test(url)) return;
     try {
       if (window.cep && window.cep.util && window.cep.util.openURLInDefaultBrowser) { window.cep.util.openURLInDefaultBrowser(url); return; }
     } catch (e) {}
@@ -121,7 +121,7 @@
         var on = !!installed[it.name];
         top.appendChild(el("span", "rc-badge" + (on ? " on" : ""), on ? "已安裝" : "未偵測到"));
         if (it.url) {
-          var b = el("button", "ghost", "官方頁面 ↗");
+          var b = el("button", "ghost", "官方頁面");
           b.addEventListener("click", function () { openURL(it.url); });
           top.appendChild(b);
         }
@@ -145,12 +145,11 @@
     (ev.detail || []).forEach(function (e) { list.push(e.match, e.name); });
     addNames(list);
   });
-  // 外掛資料夾和腳本、預設、CEP 面板資料夾（不在特效清單裡）：
-  // 打開「我的外掛」分頁時才掃描，結果有快取（見 main.js 的 scan）
+  // 腳本、預設、CEP 面板不在特效清單裡，另外掃描資料夾
   function loadScans(force) {
-    UI.scan("plugins", force).then(function (list) { if (list) addNames(list); });
-    UI.scan("scripts", force).then(function (list) { if (list) addNames(list); });
+    UI.scan("plugins", force).then(function (list) { if (list) addNames(list); return UI.scan("scripts", force); })
+      .then(function (list) { if (list) addNames(list); });
   }
-  UI.onTabOpen("mine", function () { loadScans(false); });
+  loadScans(false);
   document.addEventListener("fxlab:rescan", function () { loadScans(true); });
 })();
