@@ -1,4 +1,4 @@
-/*
+﻿/*
  * FX Lab \u2014 1.7 \u65b0\u6548\u679c\uff08\u4e3b\u6a5f\u7aef\uff09\uff0c\u7531 js/extratab.js \u7b2c\u4e00\u6b21\u4f7f\u7528\u6642\u8f09\u5165\u3002
  * \u4f86\u6e90\uff1aSkill \u7d20\u6750\u5eab\u88e1\u5176\u4ed6\u8edf\u9ad4\u7684\u6548\u679c\uff0c\u6539\u7528 AE \u5167\u5efa\u529f\u80fd\u91cd\u73fe\u3002
  * \u7279\u6548\uff0f\u5716\u5c64\u540d\u7a31\u90fd\u7528 "FXLab \u00b7 " \u958b\u982d\u3001\u8868\u9054\u5f0f\u7528 "// FX Lab: " \u958b\u982d\uff0c
@@ -9,6 +9,8 @@ var FXLabExtra = (function () {
     var PREFIX = "FXLab \u00B7 ";
     var MARK = "// FX Lab: ";
 
+    // AE 裡文字、形狀圖層不算 AVLayer，所以改成「不是攝影機、不是燈光」
+    function isAV(L) { return !(L instanceof CameraLayer) && !(L instanceof LightLayer); }
     function ok(m) { return "ok|" + m; }
     function err(m) { return "error|" + m; }
     function run(label, fn) {
@@ -24,10 +26,10 @@ var FXLabExtra = (function () {
     }
     function selAV(c) {
         var out = [], s = c.selectedLayers;
-        for (var i = 0; i < s.length; i++) if (s[i] instanceof AVLayer) out.push(s[i]);
+        for (var i = 0; i < s.length; i++) if (isAV(s[i])) out.push(s[i]);
         return out;
     }
-    function q(s) { return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
+    function q(s) { return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029") + '"'; }
     function findFx(L, name) {
         var p = L.property("ADBE Effect Parade");
         for (var i = 1; i <= p.numProperties; i++) if (p.property(i).name === name) return p.property(i);
@@ -500,3 +502,5 @@ var FXLabExtra = (function () {
         openVR: openVRCompEditor
     };
 })();
+// AE 2027 的 $.evalFile 會把變數留在呼叫它的函式裡，所以要明確放到全域
+$.global.FXLabExtra = FXLabExtra;

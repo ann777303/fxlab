@@ -6,11 +6,10 @@
   var cep = window.__adobe_cep__;
 
   function evalHost(script) {
-    // JSON.stringify 不會跳脫 U+2028 / U+2029，但 ExtendScript（ES3）把它們當換行，
-    // 外掛名稱或預設名稱裡有這兩個字元時腳本會壞掉，所以送出前統一跳脫
-    script = String(script).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
     return new Promise(function (resolve) {
       if (!cep) return resolve("error|瀏覽器預覽模式（未在 After Effects 中）");
+      // U+2028／2029 在 AE 的舊版 JavaScript 裡會提早結束字串
+      script = script.replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
       cep.evalScript(script, function (res) { resolve(res || "error|沒有回應"); });
     });
   }
@@ -257,8 +256,12 @@
   }
 
   var list = document.getElementById("presets");
-  PRESETS.forEach(function (p) { list.appendChild(buildCard(p)); });
-  list.firstChild.classList.add("open");
+  var presetsBuilt = false;
+  function buildPresets() {                 // 第一次打開「效果」分頁才建
+    if (presetsBuilt) return;
+    presetsBuilt = true;
+    PRESETS.forEach(function (p) { list.appendChild(buildCard(p)); });
+  }
 
   document.getElementById("btnRemove").addEventListener("click", function () {
     evalHost("FXLab.removeAll()").then(function (res) {
@@ -278,7 +281,6 @@
       });
       // 「即時更新」只對有滑桿的分頁有用
       document.getElementById("liveWrap").style.visibility = (tab === "mine") ? "hidden" : "";
-      openTab(tab);
     });
   });
 
@@ -416,7 +418,34 @@
       renderEffects();
       // 通知外掛介紹區（plugins.js、recommend.js）
       document.dispatchEvent(new CustomEvent("fxlab:effects", { detail: allEffects }));
-      return { ok: !!list };
+      return !!list;
+    });
+  }
+
+  // 特效清單和資料夾都要 AE 一個一個讀，讀的時候會卡住。同一版 AE 的結果留 7 天，按「重新整理」才重讀
+  var aeVersion = "", scanning = {}, FETCH = {
+    effects: function () { return evalHost("FXLab.listEffects()").then(parse); },
+    plugins: function () { return evalHost("FXLab.scanPlugins()").then(parse); },
+    scripts: function () { return window.FXLabExtraCall ? window.FXLabExtraCall("scanScripts", [], true) : Promise.resolve(null); }
+  };
+  function scan(kind, force) {
+    var key = "fxlab.scan." + kind;
+    if (!force) {
+      try {
+        var c = JSON.parse(localStorage.getItem(key));
+        if (c && aeVersion && c.ae === aeVersion && Date.now() - c.t < 7 * 864e5) return Promise.resolve(c.data);
+      } catch (e) {}
+    }
+    if (scanning[kind]) return scanning[kind];                 // 兩個地方同時要，只掃一次
+    if (!cep) return Promise.resolve(null);
+    return scanning[kind] = FETCH[kind]().then(function (r) {
+      delete scanning[kind];
+      if (!r || !r.ok) return null;
+      try {
+        var data = JSON.parse(r.msg);
+        if (aeVersion) localStorage.setItem(key, JSON.stringify({ ae: aeVersion, t: Date.now(), data: data }));
+        return data;
+      } catch (e) { return data || null; }
     });
   }
 
@@ -424,76 +453,36 @@
   optThird.addEventListener("change", renderEffects);
   document.getElementById("btnRefresh").addEventListener("click", function () {
     toast("重新讀取中…");
-    loadEffects(true).then(function (r) {
+    loadEffects(true).then(function (ok) {
       document.dispatchEvent(new CustomEvent("fxlab:rescan"));
-      if (r.ok) toast("已重新讀取，共 " + allEffects.length + " 個特效");
+      if (ok) toast("已重新讀取，共 " + allEffects.length + " 個特效");
       else toast("讀不到特效清單（要在 AE 裡開啟面板）", true);
     });
   });
 
-  // ================= 掃描結果快取 =================
-  // 特效清單、外掛資料夾、腳本資料夾都要 AE 一個一個讀檔案，掃描時 AE 會卡住。
-  // 結果存在 localStorage：同一版 AE、7 天內直接用；按「重新整理」才重新掃描。
-  // 而且只有打開「我的外掛」分頁時才需要，所以啟動時完全不掃描。
-  var CACHE_PREFIX = "fxlab.scan.", CACHE_DAYS = 7, aeVersion = "", scanning = {};
-  var FETCH = {
-    effects: function () { return evalHost("FXLab.listEffects()").then(parse); },
-    plugins: function () { return evalHost("FXLab.scanPlugins()").then(parse); },
-    scripts: function () {
-      return window.FXLabExtraCall ? window.FXLabExtraCall("scanScripts", [], true) : Promise.resolve(null);
-    }
-  };
-  function scan(kind, force) {
-    if (!force) {
-      try {
-        var c = JSON.parse(localStorage.getItem(CACHE_PREFIX + kind));
-        if (c && aeVersion && c.ae === aeVersion && Date.now() - c.t < CACHE_DAYS * 864e5) return Promise.resolve(c.data);
-      } catch (e) {}
-      if (scanning[kind]) return scanning[kind];
-    } else if (scanning[kind] && scanning[kind].forced) {
-      return scanning[kind];   // 同一次「重新整理」裡兩個地方都要外掛清單時只掃一次
-    }
-    if (!cep) return Promise.resolve(null);
-    var p = FETCH[kind]().then(function (r) {
-      delete scanning[kind];
-      if (!r || !r.ok) return null;
-      var data;
-      try { data = JSON.parse(r.msg); } catch (e) { return null; }
-      if (aeVersion) {
-        try { localStorage.setItem(CACHE_PREFIX + kind, JSON.stringify({ ae: aeVersion, t: Date.now(), data: data })); } catch (e) {}
-      }
-      return data;
-    });
-    p.forced = !!force;
-    scanning[kind] = p;
-    return p;
+  // 第一次打開「外掛」分頁才向 AE 要特效清單
+  var mineOpened = false;
+  function openMine() {
+    if (mineOpened) return;
+    mineOpened = true;
+    renderMine();
+    loadEffects();
   }
-
-  // 分頁第一次打開時才執行（例如才去讀外掛清單）
-  var currentTab = "builtin", tabHooks = {}, tabOpened = {}, hostReady = false;
-  function onTabOpen(tab, fn) {
-    (tabHooks[tab] = tabHooks[tab] || []).push(fn);
-    if (tabOpened[tab]) fn();
-  }
-  function openTab(tab) {
-    currentTab = tab;
-    document.dispatchEvent(new CustomEvent("fxlab:tab", { detail: tab }));
-    if (tabOpened[tab] || !hostReady) return;   // 主機還沒連上時先等，連上後再補跑
-    tabOpened[tab] = true;
-    (tabHooks[tab] || []).forEach(function (fn) { try { fn(); } catch (e) { if (window.console) console.error(e); } });
-  }
-  onTabOpen("mine", function () { loadEffects(); });
-
-  renderMine();
 
   // 給 exprtab.js 等其他分頁共用
   window.FXLabUI = {
     evalHost: evalHost, parse: parse, toast: toast, el: el, showResult: showResult,
+    buildPresets: buildPresets, openMine: openMine, scan: scan,
     isLive: function () { return optLive.checked; },
-    useAdjust: function () { return optAdjust.checked; },
-    scan: scan, onTabOpen: onTabOpen,
-    currentTab: function () { return currentTab; }
+    useAdjust: function () { return optAdjust.checked; }
   };
+
+  // 登記到共用目錄（js/catalog.js），讓 Claude 查得到、用得到
+  if (window.FXLabCatalog) PRESETS.forEach(function (p) {
+    window.FXLabCatalog.add({ id: "fx:" + p.id, group: "內建效果", name: p.name, desc: p.desc, params: p.controls, adjust: true,
+      run: function (v, o) { return evalHost("FXLab.apply(" + JSON.stringify(p.id) + "," + JSON.stringify(v) + "," + !!o.adjustment + "," + JSON.stringify(p.name) + ")"); },
+      update: function (v) { return evalHost("FXLab.update(" + JSON.stringify(p.id) + "," + JSON.stringify(v) + ")"); } });
+  });
 
   // ================= 啟動 =================
   // 主機腳本沒載入時：自己重新載入一次 host.jsx，失敗就把 AE 回報的錯誤（第幾行、什麼錯）顯示出來
@@ -510,12 +499,13 @@
   }
   function startup(res) {
     var r = parse(res);
-    if (r.ok) { aeVersion = r.msg; setStatus("AE " + r.msg.split("x")[0], "ok"); }
+    if (r.ok) aeVersion = r.msg;
+    if (r.ok) setStatus("AE " + r.msg.split("x")[0], "ok");
     else setStatus(cep ? "主機腳本未載入" : "預覽模式", "bad");
-    hostReady = true;
-    openTab(currentTab);
   }
-  evalHost("FXLab.ping()").then(function (res) {
+  // AE 記得的 host.jsx 和這一版相同就不重讀；改過 host.jsx 時兩邊的號碼要一起加
+  var HOST_BUILD = "111";
+  evalHost("(typeof FXLab!=='undefined'&&$.global.FXLabBuild==='" + HOST_BUILD + "')?FXLab.ping():'error|old'").then(function (res) {
     if (!cep || parse(res).ok) return startup(res);
     reloadHost().then(function (res2) {
       var r2 = parse(res2);

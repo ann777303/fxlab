@@ -689,6 +689,18 @@
     UI.toast(okc ? "已複製，回到 AE 貼上即可" : "複製失敗，請手動選取", !okc);
   }
 
+  if (window.FXLabCatalog) G.forEach(function (x) {
+    if (!x.run) return;
+    var rid = x.run.id || x.id, isApply = x.run.fn === "apply";
+    window.FXLabCatalog.add({ id: "guide:" + x.id, group: x.group, name: x.name, desc: x.desc + (x.run.note ? " " + x.run.note : ""), params: x.run.controls, adjust: isApply,
+      run: function (v, o) {
+        return UI.evalHost(isApply
+          ? "FXLab.apply(" + JSON.stringify(rid) + "," + JSON.stringify(v) + "," + !!o.adjustment + "," + JSON.stringify(x.name) + ")"
+          : "FXLab.recipe(" + JSON.stringify(rid) + "," + JSON.stringify(v) + "," + JSON.stringify(x.name) + ")");
+      },
+      update: isApply ? function (v) { return UI.evalHost("FXLab.update(" + JSON.stringify(rid) + "," + JSON.stringify(v) + ")"); } : null });
+  });
+
   function buildCard(x) {
     var card = el("div", "card");
     var head = el("div", "card-head");

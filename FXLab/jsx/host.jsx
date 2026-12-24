@@ -250,6 +250,8 @@ var FXLab = (function () {
         } catch (e) { return null; }
     }
 
+    // AE 裡文字、形狀圖層不算 AVLayer，所以改成「不是攝影機、不是燈光」
+    function isAV(L) { return !(L instanceof CameraLayer) && !(L instanceof LightLayer); }
     function ok(msg) { return "ok|" + msg; }
 
     // ExtendScript 的 bug：在有 finally 的 try 裡 return，回傳值會變成 undefined（面板顯示「沒有回應」）。
@@ -319,7 +321,7 @@ var FXLab = (function () {
     function effectLayers(comp) {
         var out = [], sel = comp.selectedLayers;
         for (var i = 0; i < sel.length; i++) {
-            if (sel[i] instanceof AVLayer) out.push(sel[i]);
+            if (isAV(sel[i])) out.push(sel[i]);
         }
         return out;
     }
@@ -427,9 +429,7 @@ var FXLab = (function () {
         return q;
     }
     function exprString(s) {
-        return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
-            .replace(/\r/g, "\\r").replace(/\n/g, "\\n")
-            .replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029") + '"';
+        return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029") + '"';
     }
     function ensureSlider(layer, name, value, time) {
         var parade = layer.property("ADBE Effect Parade");
@@ -1049,7 +1049,7 @@ var FXLab = (function () {
                     var sel = comp.selectedLayers;
                     for (i = 0; i < sel.length; i++) {
                         var L = sel[i];
-                        if (L.index === rig.ctrl.index || L.index === rig.cam.index || !(L instanceof AVLayer) || L.threeDLayer) continue;
+                        if (L.index === rig.ctrl.index || L.index === rig.cam.index || !isAV(L) || L.threeDLayer) continue;
                         try { L.threeDLayer = true; made3D++; } catch (e) {}
                     }
                 }
@@ -1363,3 +1363,6 @@ var FXLab = (function () {
         }
     };
 })();
+// AE 2027 的 $.evalFile 會把變數留在呼叫它的函式裡，所以要明確放到全域
+$.global.FXLab = FXLab;
+$.global.FXLabBuild = "111";

@@ -2,6 +2,8 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
+  <!-- 只准跑面板資料夾裡的程式，只准連 GitHub 檢查更新 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; img-src data:; connect-src https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
   <title>FX Lab</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -12,12 +14,14 @@
   </header>
 
   <nav class="tabs">
-    <button data-tab="builtin" class="active">內建效果</button>
+    <button data-tab="tools" class="active">工具</button>
+    <button data-tab="motion">動態</button>
+    <button data-tab="builtin" title="內建效果">效果</button>
     <button data-tab="expr">表達式</button>
     <button data-tab="cam">運鏡</button>
     <button data-tab="guide">圖鑑</button>
     <button data-tab="text">文字</button>
-    <button data-tab="mine">我的外掛</button>
+    <button data-tab="mine" title="我的外掛">外掛</button>
   </nav>
 
   <section class="options">
@@ -26,16 +30,22 @@
   </section>
 
   <main>
+    <!-- 分頁：工具（內容由 js/toolstab.js 產生） -->
+    <div id="tab-tools" class="tab-page"></div>
+
+    <!-- 分頁：動態（內容由 js/motiontab.js 產生） -->
+    <div id="tab-motion" class="tab-page" hidden></div>
+
     <!-- 分頁 1：內建效果 -->
-    <div id="tab-builtin" class="tab-page">
+    <div id="tab-builtin" class="tab-page" hidden>
       <div id="presets"></div>
     </div>
 
     <!-- 分頁 2：表達式（內容由 js/exprtab.js 產生） -->
     <div id="tab-expr" class="tab-page" hidden>
       <div class="block">
-        <input id="exprSearch" type="text" placeholder="搜尋：wiggle、彈跳、打字機、循環…">
-        <label class="toggle"><input type="checkbox" id="optSliders" checked> 用滑桿控制（之後可在「效果控制項」調整）</label>
+        <input id="exprSearch" type="text" placeholder="搜尋表達式">
+        <label class="toggle"><input type="checkbox" id="optSliders" checked> 參數做成滑桿，放在 Effect Controls</label>
       </div>
       <div id="exprList"></div>
     </div>
@@ -43,9 +53,9 @@
     <!-- 分頁 3：運鏡（內容由 js/camtab.js 產生） -->
     <div id="tab-cam" class="tab-page" hidden>
       <div class="block">
-        <div class="hint">按套用會建立「FXLab · 運鏡控制」和「FXLab · 攝影機」。動到同一個屬性的運鏡會互相取代，不同屬性的會疊加，例如「推軌」加「手持晃動」。只有 3D 圖層會跟著攝影機動。</div>
+        <div class="hint">會建立一組攝影機和控制 Null，不同的運鏡可以疊加。只有 3D 圖層會跟著動。</div>
         <label class="toggle"><input type="checkbox" id="optMake3D" checked> 把選取的圖層設成 3D</label>
-        <button id="btnRemoveCam" class="ghost">移除 FX Lab 運鏡（刪除攝影機和控制 Null）</button>
+        <button id="btnRemoveCam" class="ghost">移除運鏡</button>
       </div>
       <div id="camList"></div>
     </div>
@@ -53,8 +63,8 @@
     <!-- 分頁 4：圖鑑（內容由 js/guidetab.js 產生） -->
     <div id="tab-guide" class="tab-page" hidden>
       <div class="block">
-        <div class="hint">整理自「AE 特效圖鑑」：文字登場、文字質感、黏黏球、特殊鏡頭。每個都有製作步驟和可複製的表達式；能自動化的附一鍵套用。</div>
-        <input id="guideSearch" type="text" placeholder="搜尋：黏黏球、魚眼、浮雕、閃爍、拉長…">
+        <div class="hint">每個都有製作步驟和可複製的表達式，多數能一鍵套用。</div>
+        <input id="guideSearch" type="text" placeholder="搜尋做法">
       </div>
       <div id="guideList"></div>
     </div>
@@ -62,7 +72,7 @@
     <!-- 分頁：文字工具（內容由 js/texttab.js 產生） -->
     <div id="tab-text" class="tab-page" hidden>
       <div class="block">
-        <div class="hint">歌詞與字幕用的文字工具：LRC 匯入、底暈、內暗角、Multiply 底影、片尾名單。先點開主合成再按套用；每次套用都可以用 Ctrl+Z 復原。</div>
+        <div class="hint">歌詞與字幕用。先點開主合成再套用，Ctrl+Z 可以復原。</div>
       </div>
       <div id="textList"></div>
     </div>
@@ -71,7 +81,7 @@
     <div id="tab-mine" class="tab-page" hidden>
       <div class="block">
         <div class="block-title">你裝的外掛 <span id="guideCount" class="count"></span></div>
-        <div class="hint">這台 AE 讀得到的第三方外掛，每個都附上用途說明和示意動畫。</div>
+        <div class="hint">這台 AE 讀得到的第三方外掛。</div>
         <div id="pluginGuide"></div>
       </div>
 
@@ -91,7 +101,7 @@
           已安裝的特效 <span id="fxCount" class="count"></span>
           <button id="btnRefresh" class="mini ghost" title="重新向 AE 讀取特效清單">重新整理</button>
         </div>
-        <input id="fxSearch" type="text" placeholder="搜尋特效名稱或分類…">
+        <input id="fxSearch" type="text" placeholder="搜尋特效">
         <label class="toggle"><input type="checkbox" id="optThird" checked> 只顯示第三方外掛（自動判斷）</label>
         <div id="fxList"></div>
       </div>
@@ -99,19 +109,16 @@
   </main>
 
   <footer>
-    <button id="btnRemove" class="ghost">移除選取圖層的 FX Lab 特效與表達式</button>
-    <div class="ver"><span id="verLabel">v?</span> · <a id="btnUpdate" href="#">檢查更新</a></div>
+    <span class="ver"><span id="verLabel">v?</span> <a id="btnUpdate" href="#">檢查更新</a></span>
+    <button id="btnRemove" class="link" title="移除選取圖層上由 FX Lab 加的特效和表達式，不動你自己加的">移除選取圖層的 FX Lab 效果</button>
   </footer>
 
   <div id="toast"></div>
+  <script src="js/catalog.js"></script>
   <script src="js/main.js"></script>
-  <script src="js/exprtab.js"></script>
-  <script src="js/camtab.js"></script>
-  <script src="js/guidetab.js"></script>
-  <script src="js/plugins.js"></script>
-  <script src="js/texttab.js"></script>
-  <script src="js/extratab.js"></script>
-  <script src="js/recommend.js"></script>
+  <script src="js/loader.js"></script>
+  <script src="js/bridge.js"></script>
+  <script src="js/toolstab.js"></script>
   <script src="js/updater.js"></script>
 </body>
 </html>
